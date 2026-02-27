@@ -13,9 +13,14 @@ const GAS_FILES = [
     'utils.gs',
     'members.gs',
     'config_repo.gs',
+    'preferences.gs',
     'slack.gs',
     'queue.gs',
+    'digest.gs',
+    'dashboard.gs',
+    'es_intake.gs',
     'handle_edit.gs',
+    'slack_interactive.gs',
     'triggers.gs'
 ];
 
@@ -68,23 +73,26 @@ async function run() {
 // 1. 即時通知シミュレーション
 async function runEditSim() {
     printLog('Sim', 'Scenario: TasksシートのチェックボックスをTRUEに変更');
+    const rowNum = TASK_SHEET_LAYOUT.STAFF_START_ROW;
+    const colNum = TASK_SHEET_LAYOUT.CHECKBOX_START_COLUMN;
+    const a1 = `${String.fromCharCode(64 + colNum)}${rowNum}`;
 
     // モックイベントオブジェクト作成
-    // tasks.json の "佐藤 健" (Row 7, Col 5 [index 0]) のタスク "日次報告" を編集したことにする
+    // tasks.json の "佐藤 健" のタスク "日次報告" を編集したことにする
     const e = {
         source: SpreadsheetApp.openById('mock-doc-osaka'), // OSAKA (notify_immediate)
         range: {
-            getRow: () => 7, // 佐藤 健
-            getColumn: () => 5, // 日次報告
+            getRow: () => rowNum, // 佐藤 健
+            getColumn: () => colNum, // 日次報告
             getSheet: () => e.source.getSheetByName('Tasks'),
-            getA1Notation: () => 'E7',
+            getA1Notation: () => a1,
             getDisplayValue: () => 'TRUE',
             getValue: () => 'TRUE'
         },
         value: 'TRUE'
     };
 
-    printLog('Input', 'Event: mock-doc-osaka / Tasks / E7 / TRUE');
+    printLog('Input', `Event: mock-doc-osaka / Tasks / ${a1} / TRUE`);
 
     try {
         handleEdit(e);

@@ -5,16 +5,23 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "test:sim": "node --test src/tests/*.test.js",
+    "test:sim": "node --test src/tests/simulator.test.js",
+    "test:ux": "node --test src/tests/ux_visual.test.js",
     "sim:edit": "node src/simulator.js edit",
     "sim:nightly": "node src/simulator.js nightly",
-    "sim:morning": "node src/simulator.js morning"
+    "sim:morning": "node src/simulator.js morning",
+    "ux:preview": "node src/ux_preview.js",
+    "ux:capture": "node src/ux_capture.js",
+    "ux:diff": "node src/ux_diff.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "chalk": "^4.1.2"
+    "chalk": "^4.1.2",
+    "pixelmatch": "^5.3.0",
+    "playwright": "^1.52.0",
+    "pngjs": "^7.0.0"
   }
 }
