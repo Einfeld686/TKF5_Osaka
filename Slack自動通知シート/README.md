@@ -1,45 +1,80 @@
 # Slack自動通知シート
 
-Google スプレッドシートのタスク進捗を Slack に自動通知する Apps Script 一式です。Config シートの設定に基づき、即時通知と夜間キューイング／朝送信を中央でまとめて管理します。
+Google スプレッドシートのタスク進捗を Slack に通知する Apps Script です。  
+このリポジトリは **運用者が設定するタブのみ表示する UX（FULL）** を既定にしています。
 
-## 概要
-- Config シートで各拠点シートの URL や通知タイミングを管理し、入力規則でミスを防止。
-- onOpen で Config の検証・修復を自動実行、メニューから手動実行も可能。
-- トースト＋アラートで開始／完了／エラーをフィードバック。
-- 夜間スキャンで期限超過・当日タスクを Queue に蓄積し、朝送信で Slack Webhook へ一括送信。
-- Config の `status` / `last_updated` 列に同期結果を記録。
+## 最短3手順（通常運用）
+1. Apps Script プロジェクトに `Slack自動通知シート` 配下の `.gs` を配置する。
+2. スプレッドシートを開き、メニュー `かんたん設定` → `設定アシスタントを開く` を実行する。
+3. `対象シートURL` と `Slack通知先URL` を入力し、`この内容で設定する` を押す。
 
-## セットアップ
-1. Apps Script プロジェクトに各 `.gs` ファイルをコピーします（`Slack自動通知シート` 配下）。
-2. Config シートを開き、メニュー「Central」→「初期セットアップ」を実行してヘッダー/入力規則とトリガーを一括設定します（必要に応じて再実行可能）。
-3. Config シートに各拠点の設定を入力します（主な列）:
-   - `enabled`: TRUE/FALSE
-   - `site_code`: 任意のコード
-   - `spreadsheet_url`: 監視対象スプレッドシート
-   - `task_sheet` / `members_sheet`: シート名（未指定は `Tasks` / `Members`）
-   - `slack_webhook`: 送信先 Incoming Webhook
-   - `mode`: `central` / `local` / `none`
-   - `notify_timing`: `immediate` / `morning` / `both`
-4. 時間主導トリガーの実行時刻は `constants.gs` の `APP_CONFIG` で調整できます（デフォルトは夜=23時、朝=8時）。
+これで通常の通知運用（onEdit / 夜間スキャン / 朝送信）が開始できます。
 
-## 使い方
-- メニュー「Central」
-  - 「初期セットアップ」: Config初期化、入力規則適用、トリガー同期、時間主導トリガー作成をまとめて実行。
-  - 「台帳反映（トリガー同期）」: Config から onEdit トリガーを各拠点に作成／削除し、結果を `status` に記録。
-  - 「夜間スキャン→Queue」: 手動で夜間スキャンを実行し、Queue に追加。
-  - 「朝の送信」: Queue の PENDING を Slack に送信。
-- 即時通知: 拠点シートでチェックボックス更新時に `notify_timing` が `immediate` であれば Slack へ即時送信。
+### 初期セットアップの高速化方針
+- `初期セットアップ（setupCentral_）` は通知運用に必要なシート・トリガーを初回にまとめて初期化します。
+- 初期化後は運用者向け設定タブのみ表示し、内部処理タブは非表示で保持します。
 
-## ファイル構成（主なもの）
-- `constants.gs`: シート名やヘッダー定義、運用パラメータ。
-- `config_repo.gs`: Config 読み書き、入力規則適用、ステータス更新。
-- `triggers.gs`: メニュー生成、トリガー同期。
-- `queue.gs`: 夜間スキャンで Queue へ積み、朝送信で Slack 送信。
-- `handle_edit.gs`: onEdit 即時通知ハンドラ。
-- `slack.gs`: Slack への投稿とメッセージ生成。
-- `utils.gs`: 共通ユーティリティ（ヘッダー確保、バリデーション、通知など）。
+## 通常UIの方針（運用者向け）
+- 通常メニューは `かんたん設定 > 設定アシスタントを開く` の1本のみ。
+- 表示（運用者向け）:
+  - `お仕事通知`（旧: `拠点設定`）
+  - `ES添削`
+- 非表示（内部処理・履歴）:
+  - `設定台帳`
+  - `通知メトリクス`
+  - `実行ログ`
+  - `ES添削案件`
+  - `通知キュー`
+  - `送信履歴`
+- 非表示タブのデータは削除しません。
 
-## 運用メモ
-- スキャン件数や送信上限は `constants.gs` の `APP_CONFIG` で調整できます。
-- キー重複防止で Queue に再登録されない設計です。上限到達時はトーストで警告。
-- トリガー同期や送信でエラーがあれば Config の `status` に `ERROR: ...` を記録します。
+## 任意機能（通常UI外）
+以下はデータ・関数としては維持していますが、通常メニューには出しません。
+
+- ES 連携（`ES添削` / `ES添削案件` / `onEsFormSubmit_`）
+- Bot / Interactivity（`SLACK_BOT_MODE_ENABLED`, `INTERACTIVE_ACTIONS_ENABLED`）
+- ダイジェスト（`dispatchDigestMorning_`, `dispatchDigestEvening_`）
+- ダッシュボード / ヘルスチェック（`refreshDashboard_`, `runOpsHealthCheck_`）
+
+高度機能は通常メニューに露出しません。
+
+## ES添削タブの入力（簡略化後）
+- 常時必須:
+  - `フォーム回答シート名`
+  - `親フォルダID`（Drive フォルダURLも可）
+- 条件付き必須:
+  - `拠点ID`（設定台帳の有効拠点が複数ある場合のみ）
+- 任意:
+  - `ドキュメントリンク列番号`（未入力時は `3`）
+  - `返却希望日時の質問文`（未入力時はフォーム回答から自動判定）
+- 自動更新:
+  - `状態`
+  - `最終更新`
+
+## UXプロファイル
+表示プロファイルは `constants.gs` の `APP_CONFIG.UX_PROFILE` を既定値として扱います。
+
+- `FULL`（既定）
+  - 運用者向け設定タブを表示。
+  - 初期セットアップ時に詳細初期化を実行。
+- `CORE`（任意）
+  - 表示を絞りたい場合の互換プロファイル（通常運用では非推奨）。
+
+## 主要ファイル
+- `constants.gs`: シート名・ヘッダ・運用パラメータ（`UX_PROFILE`含む）
+- `config_repo.gs`: Setup/Config同期、シート可視制御
+- `triggers.gs`: メニュー、セットアップ、トリガー同期
+- `setup_assistant.gs` / `setup_assistant.html`: 設定アシスタント本体
+- `queue.gs`, `handle_edit.gs`, `slack.gs`: 通知キュー・即時通知・Slack送信
+
+## テスト（ローカル）
+```bash
+cd /Users/daichi/TKF5_Osaka/Slack自動通知シート/tools
+npm run test:sim
+npm run test:ux
+```
+
+## 補足
+- 既存利用者データは削除しません（非表示・導線整理のみ）。
+- 失敗時は `状態` 列に `ERROR:` / `SKIP:` を記録します。
+- シート名の英語旧名は自動移行対象です（例: `Setup` → `お仕事通知`）。

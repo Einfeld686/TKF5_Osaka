@@ -5,3 +5,4 @@ tools/node_modules/
 node_modules/
 npm-debug.log*
 AGENTS.md
+tools/output/
