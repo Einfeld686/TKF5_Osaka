@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>設定アシスタント</title>
+  <style>
+    :root {
+      --bg: #f5f8ff;
+      --card: #ffffff;
+      --line: #d7e1f1;
+      --text: #1b2a41;
+      --muted: #5f6f86;
+      --error: #b3261e;
+      --ok: #0f7a46;
+      --warn: #8a5a00;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 12px;
+      color: var(--text);
+      font: 13px/1.45 "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: linear-gradient(180deg, #ecf3ff, var(--bg));
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 13px;
+    }
+    .muted { color: var(--muted); font-size: 11px; }
+    .row {
+      display: grid;
+      grid-template-columns: 56px 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 6px;
+      align-items: center;
+    }
+    .row input[type="text"] {
+      width: 100%;
+      border: 1px solid #cbd8ef;
+      border-radius: 6px;
+      padding: 6px 7px;
+      font: inherit;
+      background: #fff;
+    }
+    .row label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: #2d3c58;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    button {
+      border: 1px solid #96b4e2;
+      background: linear-gradient(180deg, #ffffff, #edf4ff);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.primary {
+      background: linear-gradient(180deg, #2d67d3, #1f4ea8);
+      border-color: #1f4ea8;
+      color: #fff;
+      font-weight: 700;
+    }
+    button[disabled] {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .item {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 8px;
+      margin-bottom: 6px;
+      background: #fff;
+    }
+    .item.ok {
+      border-color: #b8dfc8;
+      background: #f6fff9;
+    }
+    .item.error {
+      border-color: #efc0bc;
+      background: #fff6f5;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 10px;
+      border-radius: 999px;
+      padding: 2px 6px;
+      margin-right: 6px;
+      font-weight: 700;
+    }
+    .badge.ok { color: var(--ok); background: #e5f6ed; }
+    .badge.error { color: var(--error); background: #fde9e7; }
+    .cause { color: var(--text); }
+    .action { color: var(--warn); margin-top: 2px; }
+    .suggestion {
+      margin-top: 6px;
+      border: 1px solid #d8e2f1;
+      border-radius: 6px;
+      background: #f8fbff;
+      padding: 5px 6px;
+    }
+    .suggestion summary {
+      cursor: pointer;
+      color: #2e4e84;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .template {
+      margin: 6px 0 0;
+      font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      color: #1f2b3d;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 6px;
+    }
+    .copybtn {
+      margin-top: 6px;
+      border: 1px solid #c9d8ef;
+      background: #f9fbff;
+      color: #2f4a7d;
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 11px;
+    }
+    .copybtn.copied {
+      border-color: #8bc6a6;
+      color: #116b3e;
+      background: #ecf9f1;
+    }
+    .summary {
+      margin-bottom: 6px;
+      font-size: 12px;
+      color: #2e4162;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>設定アシスタント</h1>
+    <div class="muted">入力 -> 接続確認 -> 反映 を1回で実行します。</div>
+  </div>
+
+  <div class="card">
+    <h2>1. 入力</h2>
+    <div id="rows"></div>
+    <div class="actions">
+      <button id="applyBtn" class="primary" onclick="runAll()">この内容で設定する</button>
+      <button onclick="addRow()">入力行を追加</button>
+      <button onclick="reloadState()">再読み込み</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. 接続確認</h2>
+    <div id="connectSummary" class="summary muted">未実行</div>
+    <ul id="connectList" class="list"></ul>
+  </div>
+
+  <div class="card">
+    <h2>3. 反映結果</h2>
+    <div id="applySummary" class="summary muted">未実行</div>
+    <ul id="applyList" class="list"></ul>
+  </div>
+
+  <script>
+    let maxRows = 50;
+    let currentEntries = [];
+
+    function esc(value) {
+      return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function shortText(value, maxLen) {
+      const text = String(value == null ? '' : value);
+      const limit = Number(maxLen || 70);
+      if (text.length <= limit) return text;
+      return text.slice(0, Math.max(1, limit - 1)) + '…';
+    }
+
+    async function writeClipboard(text) {
+      const value = String(text == null ? '' : text);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const copied = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!copied;
+    }
+
+    async function copyTemplateFromButton(btn) {
+      if (!btn) return;
+      const encoded = btn.getAttribute('data-template') || '';
+      if (!encoded) return;
+      try {
+        const text = decodeURIComponent(encoded);
+        await writeClipboard(text);
+        const before = btn.textContent;
+        btn.classList.add('copied');
+        btn.textContent = 'コピー済み';
+        setTimeout(() => {
+          btn.classList.remove('copied');
+          btn.textContent = before || 'テンプレートをコピー';
+        }, 1200);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function setBusy(busy) {
+      const btn = document.getElementById('applyBtn');
+      if (!btn) return;
+      btn.disabled = !!busy;
+      btn.textContent = busy ? '実行中...' : 'この内容で設定する';
+    }
+
+    function renderRows(entries) {
+      const list = Array.isArray(entries) ? entries : [];
+      const root = document.getElementById('rows');
+      root.innerHTML = list.map((entry, idx) => {
+        const rowNum = Number(entry.rowNum || (idx + 2));
+        return '' +
+          '<div class="row" data-row="' + esc(rowNum) + '">' +
+            '<label><input type="checkbox" class="enabled" ' + (entry.enabled === false ? '' : 'checked') + '>有効</label>' +
+            '<input class="spreadsheetUrl" type="text" placeholder="拠点スプレッドシートURL or ID" value="' + esc(entry.spreadsheetUrl || '') + '">' +
+            '<input class="slackWebhook" type="text" placeholder="https://hooks.slack.com/services/..." value="' + esc(entry.slackWebhook || '') + '">' +
+          '</div>';
+      }).join('');
+    }
+
+    function collectEntries() {
+      const rows = Array.from(document.querySelectorAll('#rows .row'));
+      return rows.slice(0, maxRows).map((row, idx) => {
+        const rowNum = Number(row.getAttribute('data-row') || (idx + 2));
+        return {
+          rowNum,
+          enabled: !!(row.querySelector('.enabled') && row.querySelector('.enabled').checked),
+          spreadsheetUrl: row.querySelector('.spreadsheetUrl') ? row.querySelector('.spreadsheetUrl').value : '',
+          slackWebhook: row.querySelector('.slackWebhook') ? row.querySelector('.slackWebhook').value : ''
+        };
+      });
+    }
+
+    function renderSummary(elementId, result, emptyText) {
+      const target = document.getElementById(elementId);
+      if (!target) return;
+      if (!result || !result.summary) {
+        target.className = 'summary muted';
+        target.textContent = emptyText || '未実行';
+        return;
+      }
+      const summary = result.summary;
+      const text = '対象: ' + (summary.configuredRows || 0) +
+        ' / 成功: ' + (summary.okRows || 0) +
+        ' / エラー: ' + (summary.errorRows || 0);
+      target.className = 'summary';
+      target.textContent = text;
+    }
+
+    function renderRowsResult(elementId, result) {
+      const root = document.getElementById(elementId);
+      if (!root) return;
+      const rows = (result && Array.isArray(result.rowResults)) ? result.rowResults : [];
+      if (!rows.length) {
+        root.innerHTML = '';
+        return;
+      }
+      root.innerHTML = rows.map((row) => {
+        const cls = row.ok ? 'item ok' : 'item error';
+        const badge = row.ok ? 'OK' : 'ERROR';
+        const badgeClass = row.ok ? 'badge ok' : 'badge error';
+        const cause = row.ok ? esc(row.message || 'OK') : esc(row.cause || row.message || '');
+        const action = row.ok ? '' : '<div class="action">対処: ' + esc(row.action || '入力内容を確認してください') + '</div>';
+        const suggestionTitle = String(row && row.suggestionTitle || '').trim();
+        const suggestionTemplate = String(row && row.suggestionTemplate || '').trim();
+        const suggestionHtml = suggestionTemplate
+          ? '<details class="suggestion"><summary>' + esc(suggestionTitle || '修正テンプレート') + '</summary>' +
+              '<pre class="template">' + esc(suggestionTemplate) + '</pre>' +
+              '<button class="copybtn" data-template="' + esc(encodeURIComponent(suggestionTemplate)) + '" onclick="copyTemplateFromButton(this)">テンプレートをコピー</button>' +
+            '</details>'
+          : '';
+        return '' +
+          '<li class="' + cls + '">' +
+            '<div><span class="' + badgeClass + '">' + badge + '</span>' + esc((row.rowNum || '-') + '行目') + '</div>' +
+            '<div class="cause">' + cause + '</div>' +
+            (row.ok ? '' : '<div class="muted">対象: ' + esc(shortText((row.rowNum || '-') + '行目 / C' + (row.colNum || 1), 40)) + '</div>') +
+            action +
+            suggestionHtml +
+          '</li>';
+      }).join('');
+    }
+
+    function focusError(result) {
+      if (!result || !result.firstErrorRow) return;
+      const target = (result.rowResults || []).find((row) => !row.ok && Number(row.rowNum) === Number(result.firstErrorRow));
+      const colNum = target && target.colNum ? Number(target.colNum) : 1;
+      google.script.run.jumpToSetupCell_(Number(result.firstErrorRow), colNum);
+    }
+
+    function showDryRunAsApplyResult(result) {
+      renderSummary('connectSummary', null, '入力チェックで停止');
+      renderRowsResult('connectList', { rowResults: [] });
+      renderSummary('applySummary', result, '未実行');
+      renderRowsResult('applyList', result);
+      focusError(result);
+    }
+
+    function runAll() {
+      setBusy(true);
+      const entries = collectEntries();
+      google.script.run
+        .withSuccessHandler((dryResult) => {
+          if (!dryResult || !dryResult.ok) {
+            showDryRunAsApplyResult(dryResult || null);
+            setBusy(false);
+            return;
+          }
+          google.script.run
+            .withSuccessHandler((connectResult) => {
+              renderSummary('connectSummary', connectResult, '未実行');
+              renderRowsResult('connectList', connectResult);
+              if (!connectResult || !connectResult.ok) {
+                renderSummary('applySummary', null, '接続確認で停止');
+                renderRowsResult('applyList', { rowResults: [] });
+                focusError(connectResult);
+                setBusy(false);
+                return;
+              }
+              google.script.run
+                .withSuccessHandler((applyResult) => {
+                  renderSummary('applySummary', applyResult, '未実行');
+                  renderRowsResult('applyList', applyResult);
+                  if (!applyResult || !applyResult.ok) focusError(applyResult);
+                  setBusy(false);
+                })
+                .withFailureHandler((err) => {
+                  console.error(err);
+                  setBusy(false);
+                })
+                .runSetupAssistantApply_(entries);
+            })
+            .withFailureHandler((err) => {
+              console.error(err);
+              setBusy(false);
+            })
+            .runSetupAssistantConnectivityTest_(entries);
+        })
+        .withFailureHandler((err) => {
+          console.error(err);
+          setBusy(false);
+        })
+        .runSetupAssistantDryRun_(entries);
+    }
+
+    function addRow() {
+      const current = collectEntries();
+      if (current.length >= maxRows) return;
+      const nextRowNum = current.length > 0 ? Number(current[current.length - 1].rowNum || 1) + 1 : 2;
+      current.push({
+        rowNum: nextRowNum,
+        enabled: true,
+        spreadsheetUrl: '',
+        slackWebhook: ''
+      });
+      renderRows(current);
+    }
+
+    function reloadState() {
+      google.script.run
+        .withSuccessHandler((state) => {
+          maxRows = Number(state && state.maxRows ? state.maxRows : 50);
+          currentEntries = Array.isArray(state && state.entries) ? state.entries : [];
+          renderRows(currentEntries);
+          renderSummary('connectSummary', null, '未実行');
+          renderRowsResult('connectList', { rowResults: [] });
+          renderSummary('applySummary', null, '未実行');
+          renderRowsResult('applyList', { rowResults: [] });
+        })
+        .withFailureHandler((err) => {
+          console.error(err);
+        })
+        .getSetupAssistantState_();
+    }
+
+    reloadState();
+  </script>
+</body>
+</html>
