@@ -17,7 +17,7 @@ function nightlyScanAndQueue() {
 }
 
 function nightlyScanAndQueueCore_() {
-  notifyUser_('夜間スキャンを開始します...', 'INFO');
+  notifyUser_('期限通知の夜間スキャンを開始します...', 'INFO');
   let queued = 0;
   let reachedLimit = false;
   let pausedByBudget = false;
@@ -52,16 +52,14 @@ function nightlyScanAndQueueCore_() {
       configSheetIdPatches: []
     };
 
-    const rules = loadActiveRules_();
-    const result = (rules && rules.length > 0)
-      ? nightlyScanWithRules_(rules, ctx)
-      : nightlyScanLegacy_(ctx);
+    const result = nightlyScanLegacy_(ctx);
 
     flushQueueBatch_(ctx);
     flushConfigSheetIdPatches_(ctx);
     queued = result.queued;
     reachedLimit = result.reachedLimit;
     pausedByBudget = !!(ctx.reachedBudget && result.resumeCursor);
+    setOperationTimestamp_('ops:last_nightly_at', new Date().toISOString());
     if (pausedByBudget) {
       saveScanCursor_(dispatchYmd, result.resumeCursor);
     } else {
@@ -236,8 +234,6 @@ function nightlyScanLegacy_(ctx) {
 
   for (let cfgIdx = startIndex; cfgIdx < configs.length; cfgIdx++) {
     const cfg = configs[cfgIdx];
-    if (normalizeNotifyTiming_(cfg[CONFIG_HEADERS.NOTIFY_TIMING]) === CONFIG_OPTIONS.NOTIFY_TIMING.IMMEDIATE) continue;
-
     const spreadsheetId = extractSpreadsheetId_(cfg[CONFIG_HEADERS.SPREADSHEET_URL]);
     if (!spreadsheetId) continue;
     const ss = SpreadsheetApp.openById(spreadsheetId);
@@ -424,7 +420,7 @@ function retryFailedDispatch_() {
 }
 
 function morningDispatchCore_() {
-  notifyUser_('朝の送信を開始します...', 'INFO');
+  notifyUser_('朝の通知送信を開始します...', 'INFO');
   let sent = 0;
   let dlq = 0;
   try {
@@ -605,12 +601,13 @@ function morningDispatchCore_() {
     flushDispatchUpdates_(qsh, headerMap, dispatchUpdates);
     logOutboxBatch_(outboxRecords);
     cleanupOutboxRetention_();
+    setOperationTimestamp_('ops:last_morning_dispatch_at', new Date().toISOString());
   } catch (e) {
     notifyUser_(`朝の送信に失敗しました: ${e.message}`, 'ERROR');
     return;
   }
   applySheetVisibilityAfterBackgroundJob_();
-  notifyUser_(`朝の送信完了: 送信=${sent}, DLQ=${dlq}`, 'INFO');
+  notifyUser_(`朝の通知送信完了: 送信=${sent}, DLQ=${dlq}`, 'INFO');
 }
 
 /** Outboxへの記録（Queueヘッダを共用して保存） */
@@ -693,53 +690,7 @@ function buildInteractiveMetaFromQueueRecord_(rec) {
 }
 
 function resolveEscalationDestinationForRecord_(rec, cfg) {
-  const record = rec || {};
-  const siteCode = String(record[QUEUE_HEADERS.SITE_CODE] || '').trim();
-  const deadline = parseDateLikeValue_(record[QUEUE_HEADERS.DEADLINE_ISO]);
-  if (!deadline) return { stage: 0, destinationType: '', destinationId: '' };
-
-  const now = new Date();
-  const overdueHours = Math.floor((now.getTime() - deadline.getTime()) / 3600000);
-  if (!isFinite(overdueHours) || overdueHours < 0) return { stage: 0, destinationType: '', destinationId: '' };
-
-  let steps = [];
-  if (typeof loadEscalationSettings_ === 'function') {
-    steps = loadEscalationSettings_(siteCode);
-  }
-  if (!Array.isArray(steps) || steps.length === 0) {
-    steps = parseEscalationSteps_(APP_CONFIG.ESCALATION_STEPS || '');
-  }
-  if (!steps || steps.length === 0) return { stage: 0, destinationType: '', destinationId: '' };
-
-  let selected = null;
-  steps.forEach(step => {
-    if (!step) return;
-    if (overdueHours >= Number(step.stepHours || step.hours || 0)) {
-      selected = step;
-    }
-  });
-  if (!selected) return { stage: 0, destinationType: '', destinationId: '' };
-
-  const stage = Number(selected.stepHours || selected.hours || 0);
-  const targetType = String(selected.targetType || '').trim().toLowerCase();
-  let destinationType = '';
-  let destinationId = '';
-
-  if (targetType === 'channel') {
-    destinationType = 'channel';
-    destinationId = String(selected.targetValue || '').trim();
-  } else if (targetType === 'leader') {
-    destinationType = 'channel';
-    destinationId = String(selected.targetValue || '').trim();
-  } else if (targetType === 'owner') {
-    destinationType = 'user';
-    destinationId = String(record[QUEUE_HEADERS.STAFF_SLACK_ID] || '').replace(/[<@>]/g, '').trim();
-  }
-  if (!destinationId && cfg) {
-    destinationType = 'webhook';
-    destinationId = String(cfg[CONFIG_HEADERS.SLACK_WEBHOOK] || '').trim();
-  }
-  return { stage, destinationType, destinationId };
+  return { stage: 0, destinationType: '', destinationId: '' };
 }
 
 function computeDispatchRetrySleepMs_(attemptCount, retryCfg) {

@@ -14,6 +14,86 @@ function normalizeConfigRowForRuntime_(obj) {
   return out;
 }
 
+function getConfigHeaderRow_() {
+  return 2;
+}
+
+function getConfigDataStartRow_() {
+  return getConfigHeaderRow_() + 1;
+}
+
+function getConfigHeaderAliasSet_(headers) {
+  const expected = Array.isArray(headers) && headers.length ? headers : Object.values(CONFIG_HEADERS);
+  const set = new Set();
+  expected.forEach(header => {
+    const key = String(header || '').trim();
+    if (key) set.add(key);
+    const aliases = (LEGACY_CONFIG_HEADER_ALIASES && LEGACY_CONFIG_HEADER_ALIASES[header]) || [];
+    const list = Array.isArray(aliases) ? aliases : [aliases];
+    list.forEach(alias => {
+      const text = String(alias || '').trim();
+      if (text) set.add(text);
+    });
+  });
+  return set;
+}
+
+function isConfigHeaderRowValues_(values, headers) {
+  const row = Array.isArray(values) ? values.map(v => String(v || '').trim()).filter(Boolean) : [];
+  if (row.length === 0) return false;
+  const aliases = getConfigHeaderAliasSet_(headers);
+  let hits = 0;
+  for (const cell of row) {
+    if (!aliases.has(cell)) continue;
+    hits++;
+    if (hits >= 3) return true;
+  }
+  return false;
+}
+
+function ensureConfigHeaderLayout_(sheet, headers) {
+  if (!sheet || typeof sheet.getRange !== 'function') return false;
+  const expected = Array.isArray(headers) && headers.length ? headers : Object.values(CONFIG_HEADERS);
+  const lr = sheet.getLastRow();
+  if (lr <= 0) return false;
+  const lc = Math.max(sheet.getLastColumn(), expected.length);
+  if (lc <= 0) return false;
+
+  const row1 = sheet.getRange(1, 1, 1, lc).getDisplayValues()[0];
+  const row2 = (lr >= 2) ? sheet.getRange(2, 1, 1, lc).getDisplayValues()[0] : [];
+  const row1IsHeader = isConfigHeaderRowValues_(row1, expected);
+  const row2IsHeader = isConfigHeaderRowValues_(row2, expected);
+
+  if (row1IsHeader && !row2IsHeader) {
+    const values = sheet.getRange(1, 1, lr, lc).getValues();
+    sheet.getRange(2, 1, lr, lc).setValues(values);
+    sheet.getRange(1, 1, 1, lc).setValues([new Array(lc).fill('')]);
+    return true;
+  }
+
+  if (row1IsHeader && row2IsHeader) {
+    sheet.getRange(1, 1, 1, lc).setValues([new Array(lc).fill('')]);
+    return true;
+  }
+
+  return false;
+}
+
+function migrateConfigHeaders_(sheet) {
+  if (!sheet) return false;
+  const headers = Object.values(CONFIG_HEADERS);
+  ensureConfigHeaderLayout_(sheet, headers);
+  return migrateHeadersWithAliases_(sheet, headers, LEGACY_CONFIG_HEADER_ALIASES, getConfigHeaderRow_());
+}
+
+function ensureConfigHeaders_(sheet) {
+  return ensureHeaders_(sheet, Object.values(CONFIG_HEADERS), getConfigHeaderRow_());
+}
+
+function readConfigTable_(sheet) {
+  return readTable_(sheet, getConfigHeaderRow_());
+}
+
 /** 台帳を行オブジェクト配列で取得 */
 function cfgLoadAll() {
   const ttl = getRuntimeCacheTtlSec_();
@@ -28,8 +108,8 @@ function cfgLoadAll() {
   const sh = migrateSheetNameIfNeeded_(ss, SHEET_NAMES.CONFIG, LEGACY_CONFIG_SHEET_NAMES) ||
     findSheetByNames_(ss, [SHEET_NAMES.CONFIG].concat(LEGACY_CONFIG_SHEET_NAMES));
   if (!sh) return [];
-  migrateHeadersWithAliases_(sh, Object.values(CONFIG_HEADERS), LEGACY_CONFIG_HEADER_ALIASES);
-  const { headerMap, data } = readTable_(sh);
+  migrateConfigHeaders_(sh);
+  const { headerMap, data } = readConfigTable_(sh);
   const rows = data.map(row => normalizeConfigRowForRuntime_(rowToObj_(row, headerMap)));
   if (ttl > 0) setCachedJson_('runtime_cache:cfg_load_all', rows, ttl);
   return rows;
@@ -78,25 +158,6 @@ function extractDriveFolderId_(urlOrId) {
   return (byQueryId && byQueryId[1]) ? byQueryId[1] : '';
 }
 
-function resolveEsSiteCode_(configuredSiteCode) {
-  const direct = String(configuredSiteCode || '').trim();
-  if (direct) return { siteCode: direct, siteCodeResolution: 'configured' };
-
-  const siteCodes = Array.from(new Set(
-    cfgLoadAll()
-      .filter(row => normalizeBool_(row[CONFIG_HEADERS.ENABLED]))
-      .map(row => String(row[CONFIG_HEADERS.SITE_CODE] || '').trim())
-      .filter(Boolean)
-  ));
-  if (siteCodes.length === 1) {
-    return { siteCode: siteCodes[0], siteCodeResolution: 'single' };
-  }
-  if (siteCodes.length === 0) {
-    return { siteCode: '', siteCodeResolution: 'none' };
-  }
-  return { siteCode: '', siteCodeResolution: 'multiple' };
-}
-
 /**
  * Configシートの初期化・修復
  * - ヘッダーの不足分を追加
@@ -113,15 +174,17 @@ function initConfigSheet() {
 
   // ヘッダー定義から配列を作成
   const headers = Object.values(CONFIG_HEADERS);
-  migrateHeadersWithAliases_(sh, headers, LEGACY_CONFIG_HEADER_ALIASES);
+  migrateConfigHeaders_(sh);
+  const headerRow = getConfigHeaderRow_();
+  const dataStartRow = getConfigDataStartRow_();
   const lcBefore = sh.getLastColumn();
-  const existingHeaders = (sh.getLastRow() >= 1 && lcBefore > 0)
-    ? sh.getRange(1, 1, 1, lcBefore).getDisplayValues()[0].map(h => String(h).trim())
+  const existingHeaders = (sh.getLastRow() >= headerRow && lcBefore > 0)
+    ? sh.getRange(headerRow, 1, 1, lcBefore).getDisplayValues()[0].map(h => String(h).trim())
     : [];
   const missingHeaders = headers.filter(h => existingHeaders.indexOf(h) === -1);
   
   // ヘッダー確保
-  const headerMap = ensureHeaders_(sh, headers);
+  const headerMap = ensureConfigHeaders_(sh);
   
   // 入力規則の適用ルール作成
   const rules = {};
@@ -130,7 +193,7 @@ function initConfigSheet() {
   rules[CONFIG_HEADERS.NOTIFY_TIMING] = CONFIG_VALIDATIONS.NOTIFY_TIMING;
   
   // 入力規則適用
-  applyValidation_(sh, headerMap, rules);
+  applyValidation_(sh, headerMap, rules, dataStartRow);
   
   // 列幅調整（列を新規追加した場合のみデフォルト幅を設定）
   if (missingHeaders.length) {
@@ -197,8 +260,6 @@ function getLegacySheetNamesByCanonical_(canonicalName) {
     case SHEET_NAMES.ESCALATION: return LEGACY_ESCALATION_SHEET_NAMES || [];
     case SHEET_NAMES.METRICS: return LEGACY_METRICS_SHEET_NAMES || [];
     case SHEET_NAMES.RUN_LOG: return LEGACY_RUN_LOG_SHEET_NAMES || [];
-    case SHEET_NAMES.ES_CONFIG: return LEGACY_ES_CONFIG_SHEET_NAMES || [];
-    case SHEET_NAMES.ES_CASES: return LEGACY_ES_CASES_SHEET_NAMES || [];
     case SHEET_NAMES.QUEUE: return LEGACY_QUEUE_SHEET_NAMES || [];
     case SHEET_NAMES.OUTBOX: return LEGACY_OUTBOX_SHEET_NAMES || [];
     default: return [];
@@ -321,99 +382,6 @@ function initEventsSheet_() {
   applyManagedSheetUx_(sh, headerMap, EVENT_HEADERS, EVENTS_UI, 'Events auto column');
   try { applySheetVisibility_(); } catch (_) {}
   return sh;
-}
-
-function initEsConfigSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sh = migrateSheetNameIfNeeded_(ss, SHEET_NAMES.ES_CONFIG, LEGACY_ES_CONFIG_SHEET_NAMES) ||
-    findSheetByNames_(ss, [SHEET_NAMES.ES_CONFIG].concat(LEGACY_ES_CONFIG_SHEET_NAMES));
-  if (!sh) sh = ss.insertSheet(SHEET_NAMES.ES_CONFIG);
-
-  const headers = Object.values(ES_CONFIG_HEADERS);
-  migrateHeadersWithAliases_(sh, headers, LEGACY_ES_CONFIG_HEADER_ALIASES);
-  const headerMap = ensureHeaders_(sh, headers);
-  const rules = {};
-  rules[ES_CONFIG_HEADERS.ENABLED] = 'CHECKBOX';
-  applyValidation_(sh, headerMap, rules);
-  applyManagedSheetUx_(sh, headerMap, ES_CONFIG_HEADERS, ES_CONFIG_UI, 'ES config auto column');
-
-  if (sh.getLastRow() < 2) {
-    const row = new Array(headers.length).fill('');
-    row[headerMap.get(ES_CONFIG_HEADERS.ENABLED)] = 'TRUE';
-    row[headerMap.get(ES_CONFIG_HEADERS.DOC_LINK_COLUMN_INDEX)] = '3';
-    row[headerMap.get(ES_CONFIG_HEADERS.RETURN_DEADLINE_QUESTION)] = ES_FORM_QUESTIONS.RETURN_DEADLINE;
-    sh.getRange(2, 1, 1, row.length).setValues([row]);
-  }
-
-  try { applySheetVisibility_(); } catch (_) {}
-  return sh;
-}
-
-function initEsCasesSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sh = migrateSheetNameIfNeeded_(ss, SHEET_NAMES.ES_CASES, LEGACY_ES_CASES_SHEET_NAMES) ||
-    findSheetByNames_(ss, [SHEET_NAMES.ES_CASES].concat(LEGACY_ES_CASES_SHEET_NAMES));
-  if (!sh) sh = ss.insertSheet(SHEET_NAMES.ES_CASES);
-
-  const headers = Object.values(ES_CASE_HEADERS);
-  migrateHeadersWithAliases_(sh, headers, LEGACY_ES_CASE_HEADER_ALIASES);
-  const headerMap = ensureHeaders_(sh, headers);
-  const rules = {};
-  rules[ES_CASE_HEADERS.ENABLED] = 'CHECKBOX';
-  applyValidation_(sh, headerMap, rules);
-  applyManagedSheetUx_(sh, headerMap, ES_CASE_HEADERS, ES_CASES_UI, 'ES cases auto column');
-  try { applySheetVisibility_(); } catch (_) {}
-  return sh;
-}
-
-function loadEsConfig_() {
-  const sh = initEsConfigSheet_();
-  const { headerMap, data } = readTable_(sh);
-  if (!headerMap.size || data.length === 0) {
-    return {
-      enabled: false,
-      siteCode: '',
-      siteCodeResolution: 'none',
-      responseSheetName: '',
-      parentFolderId: '',
-      parentFolderInput: '',
-      docLinkColumnIndex: 3,
-      returnDeadlineQuestion: '',
-      rowNum: 2
-    };
-  }
-
-  let targetIdx = 0;
-  for (let i = 0; i < data.length; i++) {
-    if (normalizeBool_(data[i][headerMap.get(ES_CONFIG_HEADERS.ENABLED)])) {
-      targetIdx = i;
-      break;
-    }
-  }
-
-  const row = data[targetIdx] || [];
-  const idx = (header) => headerMap.get(header);
-  const configuredSiteCode = String(row[idx(ES_CONFIG_HEADERS.SITE_CODE)] || '').trim();
-  const resolvedSite = resolveEsSiteCode_(configuredSiteCode);
-  const parentFolderInput = String(row[idx(ES_CONFIG_HEADERS.PARENT_FOLDER_ID)] || '').trim();
-  const normalizedParentFolderId = extractDriveFolderId_(parentFolderInput);
-  const linkColRaw = String(row[idx(ES_CONFIG_HEADERS.DOC_LINK_COLUMN_INDEX)] || '').trim();
-  const linkCol = /^\d+$/.test(linkColRaw) ? Number(linkColRaw) : 3;
-  const returnQuestion = String(row[idx(ES_CONFIG_HEADERS.RETURN_DEADLINE_QUESTION)] || '').trim();
-
-  return {
-    enabled: normalizeBool_(row[idx(ES_CONFIG_HEADERS.ENABLED)]),
-    siteCode: resolvedSite.siteCode,
-    siteCodeResolution: resolvedSite.siteCodeResolution,
-    responseSheetName: String(row[idx(ES_CONFIG_HEADERS.RESPONSE_SHEET_NAME)] || '').trim(),
-    parentFolderId: normalizedParentFolderId,
-    parentFolderInput,
-    docLinkColumnIndex: (linkCol >= 1 ? linkCol : 3),
-    returnDeadlineQuestion: returnQuestion,
-    rowNum: targetIdx + 2,
-    sheet: sh,
-    headerMap
-  };
 }
 
 function getManagedSheetControlRows_(sheet, ui) {
@@ -742,59 +710,6 @@ function buildRuleId_(siteCode, sourceType, triggerType, conditionType, suffix) 
     String(suffix || '').trim()
   ].filter(Boolean);
   return parts.join('__');
-}
-
-function ensureDefaultManualEventRulesForSite_(siteCode) {
-  const code = String(siteCode || '').trim();
-  if (!code) return { added: 0 };
-
-  const sh = initRulesSheet_();
-  const { headerMap, data } = readTable_(sh);
-  const existing = new Set(data.map(r => String(r[headerMap.get(RULE_HEADERS.RULE_ID)] || '').trim()).filter(Boolean));
-  const staged = new Set();
-  const rows = [];
-  const ts = Utilities.formatDate(new Date(), APP_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
-
-  const addRule_ = (suffix, conditionType, dueOffset, weekday, templateId) => {
-    const ruleId = buildRuleId_(
-      code,
-      RULE_OPTIONS.SOURCE_TYPE.MANUAL_EVENTS,
-      RULE_OPTIONS.TRIGGER_TYPE.SCHEDULED_SCAN,
-      conditionType,
-      suffix
-    );
-    if (!ruleId || existing.has(ruleId) || staged.has(ruleId)) return;
-    staged.add(ruleId);
-
-    const rec = {};
-    rec[RULE_HEADERS.ENABLED] = 'TRUE';
-    rec[RULE_HEADERS.RULE_ID] = ruleId;
-    rec[RULE_HEADERS.SITE_CODE] = code;
-    rec[RULE_HEADERS.SOURCE_TYPE] = RULE_OPTIONS.SOURCE_TYPE.MANUAL_EVENTS;
-    rec[RULE_HEADERS.TRIGGER_TYPE] = RULE_OPTIONS.TRIGGER_TYPE.SCHEDULED_SCAN;
-    rec[RULE_HEADERS.CONDITION_TYPE] = conditionType;
-    rec[RULE_HEADERS.DUE_OFFSET_DAYS] = dueOffset == null ? '' : String(dueOffset);
-    rec[RULE_HEADERS.OVERDUE_WEEKDAY] = weekday == null ? '' : String(weekday);
-    rec[RULE_HEADERS.PRIORITY_FILTER] = '';
-    rec[RULE_HEADERS.TAG_FILTER] = '';
-    rec[RULE_HEADERS.DIGEST_TARGET] = RULE_OPTIONS.DIGEST_TARGET.NONE;
-    rec[RULE_HEADERS.TEMPLATE_ID] = templateId;
-    rec[RULE_HEADERS.WEBHOOK_OVERRIDE] = '';
-    rec[RULE_HEADERS.STATUS] = buildOkStatus_();
-    rec[RULE_HEADERS.LAST_UPDATED] = ts;
-    rows.push(Object.values(RULE_HEADERS).map(h => rec[h] == null ? '' : rec[h]));
-  };
-
-  addRule_('ES_7', RULE_OPTIONS.CONDITION_TYPE.DUE_OFFSET, 7, '', RULE_OPTIONS.TEMPLATE_ID.DEADLINE_REMINDER);
-  addRule_('ES_1', RULE_OPTIONS.CONDITION_TYPE.DUE_OFFSET, 1, '', RULE_OPTIONS.TEMPLATE_ID.DEADLINE_REMINDER);
-  addRule_('ES_0', RULE_OPTIONS.CONDITION_TYPE.DUE_OFFSET, 0, '', RULE_OPTIONS.TEMPLATE_ID.DEADLINE_REMINDER);
-  addRule_('ES_土曜', RULE_OPTIONS.CONDITION_TYPE.OVERDUE_WEEKLY, '', 6, RULE_OPTIONS.TEMPLATE_ID.OVERDUE_WEEKLY);
-
-  if (rows.length > 0) {
-    sh.getRange(sh.getLastRow() + 1, 1, rows.length, Object.values(RULE_HEADERS).length).setValues(rows);
-    clearRuntimeCache_();
-  }
-  return { added: rows.length };
 }
 
 function migrateLegacyNotifyTimingToRules_() {
@@ -1174,7 +1089,6 @@ function hasSetupRowInputForSync_(row, setupMap) {
   const watchedHeaders = [
     SETUP_HEADERS.SPREADSHEET_URL,
     SETUP_HEADERS.SLACK_WEBHOOK,
-    SETUP_HEADERS.SITE_CODE,
     SETUP_HEADERS.STATUS,
     SETUP_HEADERS.LAST_UPDATED
   ];
@@ -1476,8 +1390,7 @@ function looksLikeSetupSheet_(sheet) {
   const lc = Math.max(1, Number(sheet.getLastColumn() || 0));
   const headers = sheet.getRange(1, 1, 1, lc).getDisplayValues()[0].map(v => String(v || '').trim());
   return headers.indexOf(SETUP_HEADERS.SPREADSHEET_URL) >= 0 ||
-    headers.indexOf(SETUP_HEADERS.SLACK_WEBHOOK) >= 0 ||
-    headers.indexOf(SETUP_HEADERS.SITE_CODE) >= 0;
+    headers.indexOf(SETUP_HEADERS.SLACK_WEBHOOK) >= 0;
 }
 
 function migrateSetupSheetNameIfNeeded_(ss) {
@@ -1794,6 +1707,7 @@ function applySetupErrorFormatting_(sheet, headerMap) {
   const lastCol = Math.max(sheet.getLastColumn(), Object.values(SETUP_HEADERS).length);
   if (lastRow < dataStart) return;
   const numRows = lastRow - dataStart + 1;
+  const bodyValues = sheet.getRange(dataStart, 1, numRows, lastCol).getDisplayValues();
   const statusValues = sheet.getRange(dataStart, statusIdx + 1, numRows, 1).getDisplayValues()
     .map(r => String((r && r[0]) || '').trim());
 
@@ -1804,9 +1718,11 @@ function applySetupErrorFormatting_(sheet, headerMap) {
 
   for (let i = 0; i < numRows; i++) {
     const rowNum = i + dataStart;
+    const rowValues = bodyValues[i] || [];
     const status = statusValues[i];
-    const isError = isErrorStatus_(status);
-    const isSkip = isSkipStatus_(status);
+    const enabled = getSetupEnabled_(rowValues, headerMap);
+    const isError = enabled && isErrorStatus_(status);
+    const isSkip = !enabled || isSkipStatus_(status);
 
     const normalBg = (rowNum % 2 === 0)
       ? (SETUP_UI.NORMAL_BG_EVEN || '#FFFFFF')
@@ -1905,10 +1821,10 @@ function importConfigToSetup_(setupSheet) {
   const config = migrateSheetNameIfNeeded_(ss, SHEET_NAMES.CONFIG, LEGACY_CONFIG_SHEET_NAMES) ||
     findSheetByNames_(ss, [SHEET_NAMES.CONFIG].concat(LEGACY_CONFIG_SHEET_NAMES));
   if (!sh || !config) return;
-  migrateHeadersWithAliases_(config, Object.values(CONFIG_HEADERS), LEGACY_CONFIG_HEADER_ALIASES);
+  migrateConfigHeaders_(config);
 
   const { headerMap: setupMap, dataStartRow } = readSetupRows_(sh);
-  const { headerMap: configMap, data: configData } = readTable_(config);
+  const { headerMap: configMap, data: configData } = readConfigTable_(config);
   if (!setupMap.size || !configMap.size || configData.length === 0) return;
 
   const rows = [];
@@ -1924,7 +1840,6 @@ function importConfigToSetup_(setupSheet) {
     rec[SETUP_HEADERS.ENABLED] = enabled;
     rec[SETUP_HEADERS.SPREADSHEET_URL] = url;
     rec[SETUP_HEADERS.SLACK_WEBHOOK] = webhook;
-    rec[SETUP_HEADERS.SITE_CODE] = siteCode;
     rec[SETUP_HEADERS.STATUS] = status;
     rec[SETUP_HEADERS.LAST_UPDATED] = updated;
     rows.push(Object.values(SETUP_HEADERS).map(h => rec[h] || ''));
@@ -1985,6 +1900,18 @@ function clearSiteCodeCache_() {
   return cleared;
 }
 
+function isValidSlackWebhookUrl_(value) {
+  return /^https:\/\/hooks\.slack\.com\/services\/.+/i.test(String(value || '').trim());
+}
+
+function buildSpreadsheetAccessErrorStatus_(error) {
+  const message = String(error && error.message ? error.message : error || '').toLowerCase();
+  if (message.indexOf('permission') >= 0 || message.indexOf('access denied') >= 0 || message.indexOf('権限') >= 0) {
+    return buildErrorStatus_('権限不足', '対象シートの共有権限を確認してください');
+  }
+  return buildErrorStatus_('接続失敗', '対象シートURL/IDと共有設定を確認してください');
+}
+
 function syncSetupToConfig_(options) {
   const opts = options || {};
   const applyUxOnSync = (typeof opts.applyUxOnSync === 'boolean')
@@ -2015,7 +1942,7 @@ function syncSetupToConfig_(options) {
   const progressInterval = Math.floor(Number(APP_CONFIG.SETUP_SYNC_PROGRESS_INTERVAL || 0));
   const progressToastSec = Math.max(1, Math.floor(Number(APP_CONFIG.SETUP_SYNC_PROGRESS_TOAST_SEC || 2)));
 
-  notifyUser_('設定反映を開始します...', 'INFO');
+  notifyUser_('拠点登録を反映します...', 'INFO');
   const setup = initSetupSheet_({ applyUx: applyUxOnSync });
   const config = initConfigSheet();
   mark('init');
@@ -2023,7 +1950,7 @@ function syncSetupToConfig_(options) {
   const { headerMap: setupMap, data: setupData, dataStartRow } = readSetupRows_(setup);
   const trimmedSetup = trimSetupRowsForSync_(setupData, setupMap);
   const syncSetupData = trimmedSetup.rows;
-  const { headerMap: configMap, data: rawConfigData } = readTable_(config);
+  const { headerMap: configMap, data: rawConfigData, dataStartRow: configDataStartRow } = readConfigTable_(config);
   const configHeaders = Object.values(CONFIG_HEADERS);
   const configData = rawConfigData.map(row => buildConfigValuesFromRow_(row, configMap, configHeaders));
 
@@ -2054,33 +1981,23 @@ function syncSetupToConfig_(options) {
   const isSame = (a, b) => toCell(a) === toCell(b);
 
   const setupRowCount = syncSetupData.length;
-  const setupSiteIdx = setupMap.get(SETUP_HEADERS.SITE_CODE);
   const setupStatusIdx = setupMap.get(SETUP_HEADERS.STATUS);
   const setupUpdatedIdx = setupMap.get(SETUP_HEADERS.LAST_UPDATED);
-  const setupSiteValues = syncSetupData.map(row => [setupSiteIdx != null ? toCell(row[setupSiteIdx]) : '']);
   const setupStatusValues = syncSetupData.map(row => [setupStatusIdx != null ? toCell(row[setupStatusIdx]) : '']);
   const setupUpdatedValues = syncSetupData.map(row => [setupUpdatedIdx != null ? toCell(row[setupUpdatedIdx]) : '']);
-  let setupSiteDirty = false;
   let setupStatusDirty = false;
   let setupUpdatedDirty = false;
 
-  const applySetupState_ = (rowIndex, statusText, siteCode, options) => {
+  const applySetupState_ = (rowIndex, statusText, options) => {
     const optsState = options || {};
     const currentStatus = setupStatusValues[rowIndex] ? setupStatusValues[rowIndex][0] : '';
-    const currentSite = setupSiteValues[rowIndex] ? setupSiteValues[rowIndex][0] : '';
     const nextStatus = (statusText == null) ? currentStatus : toCell(statusText);
-    const nextSite = (siteCode == null) ? currentSite : toCell(siteCode);
 
     const statusChanged = !isSame(currentStatus, nextStatus);
-    const siteChanged = !isSame(currentSite, nextSite);
 
     if (statusText != null && setupStatusIdx != null && statusChanged) {
       setupStatusValues[rowIndex][0] = nextStatus;
       setupStatusDirty = true;
-    }
-    if (siteCode != null && setupSiteIdx != null && siteChanged) {
-      setupSiteValues[rowIndex][0] = nextSite;
-      setupSiteDirty = true;
     }
     if (setupUpdatedIdx != null) {
       if (optsState.clearUpdated) {
@@ -2088,7 +2005,7 @@ function syncSetupToConfig_(options) {
           setupUpdatedValues[rowIndex][0] = '';
           setupUpdatedDirty = true;
         }
-      } else if (statusChanged || siteChanged) {
+      } else if (statusChanged) {
         const ts = nowTs();
         if (!isSame(setupUpdatedValues[rowIndex][0], ts)) {
           setupUpdatedValues[rowIndex][0] = ts;
@@ -2099,7 +2016,7 @@ function syncSetupToConfig_(options) {
   };
 
   const clearSetupStateForEmptyRow_ = (rowIndex) => {
-    applySetupState_(rowIndex, '', '', { clearUpdated: true });
+    applySetupState_(rowIndex, '', { clearUpdated: true });
   };
 
   let updated = 0;
@@ -2109,7 +2026,7 @@ function syncSetupToConfig_(options) {
 
   for (let i = 0; i < syncSetupData.length; i++) {
     if (progressInterval > 0 && syncSetupData.length > progressInterval && i > 0 && (i % progressInterval) === 0) {
-      notifyUser_(`設定反映中... ${i}/${syncSetupData.length}`, 'INFO', { toastSec: progressToastSec });
+      notifyUser_(`拠点登録を反映中... ${i}/${syncSetupData.length}`, 'INFO', { toastSec: progressToastSec });
     }
 
     const row = syncSetupData[i];
@@ -2139,15 +2056,21 @@ function syncSetupToConfig_(options) {
       continue;
     }
 
+    if (!isValidSlackWebhookUrl_(webhook)) {
+      applySetupState_(i, buildErrorStatus_('Webhook不正', 'Slack Incoming Webhook URLを貼り直してください'));
+      errors++;
+      continue;
+    }
+
     const spreadsheetId = extractSpreadsheetId_(url);
     if (!spreadsheetId) {
-      applySetupState_(i, buildErrorStatus_('URL/IDが不正です', 'URL全体またはIDを貼り直してください'));
+      applySetupState_(i, buildErrorStatus_('URL/ID不正', 'URL全体またはIDを貼り直してください'));
       errors++;
       continue;
     }
 
     if (duplicateRows.has(rowNum)) {
-      applySetupState_(i, buildErrorStatus_('URL重複（上の行と重複）', '重複しているURLを整理してください'));
+      applySetupState_(i, buildErrorStatus_('重複登録', '重複しているURLを整理してください'));
       errors++;
       continue;
     }
@@ -2171,7 +2094,7 @@ function syncSetupToConfig_(options) {
           if (perfEnabled) perf.marks.push(`site_code_resolve=${Date.now() - openStart}ms`);
           sheetName = (target && typeof target.getName === 'function') ? target.getName() : '';
         } catch (e) {
-          applySetupState_(i, buildErrorStatus_('スプレッドシートを開けません', '共有権限とURL/IDを確認してください'));
+          applySetupState_(i, buildSpreadsheetAccessErrorStatus_(e));
           errors++;
           continue;
         }
@@ -2189,8 +2112,8 @@ function syncSetupToConfig_(options) {
     nextValues[configWebhookIdx] = toCell(webhook);
     nextValues[configTaskSheetIdx] = toCell(nextValues[configTaskSheetIdx] || SHEET_NAMES.TASKS_DEFAULT);
     nextValues[configMembersSheetIdx] = toCell(nextValues[configMembersSheetIdx] || SHEET_NAMES.MEMBERS_DEFAULT);
-    nextValues[configModeIdx] = toCell(normalizeConfigMode_(nextValues[configModeIdx] || APP_CONFIG.DEFAULT_MODE));
-    nextValues[configNotifyIdx] = toCell(normalizeNotifyTiming_(nextValues[configNotifyIdx] || APP_CONFIG.DEFAULT_NOTIFY_TIMING));
+    nextValues[configModeIdx] = toCell(normalizeConfigMode_(APP_CONFIG.DEFAULT_MODE));
+    nextValues[configNotifyIdx] = toCell(CONFIG_OPTIONS.NOTIFY_TIMING.MORNING);
     nextValues[configStatusIdx] = buildOkStatus_();
 
     let configChanged = (existingIdx == null) || !skipUnchanged;
@@ -2216,7 +2139,7 @@ function syncSetupToConfig_(options) {
       updated++;
     }
 
-    applySetupState_(i, buildOkStatus_(), siteCode);
+      applySetupState_(i, buildOkStatus_());
 
     setupIds.add(spreadsheetId);
   }
@@ -2240,15 +2163,12 @@ function syncSetupToConfig_(options) {
   }
 
   if (configDirty && configData.length > 0) {
-    config.getRange(2, 1, configData.length, configHeaders.length).setValues(configData);
+    config.getRange(configDataStartRow, 1, configData.length, configHeaders.length).setValues(configData);
     clearRuntimeCache_();
   }
   mark('write_config');
 
   if (setupRowCount > 0) {
-    if (setupSiteDirty && setupSiteIdx != null) {
-      setup.getRange(dataStartRow, setupSiteIdx + 1, setupRowCount, 1).setValues(setupSiteValues);
-    }
     if (setupStatusDirty && setupStatusIdx != null) {
       setup.getRange(dataStartRow, setupStatusIdx + 1, setupRowCount, 1).setValues(setupStatusValues);
     }
@@ -2272,7 +2192,7 @@ function syncSetupToConfig_(options) {
       summaryText = ` / OK=${summary.okRows} / SKIP=${summary.skipRows} / 入力不足=${summary.missingRequiredRows}`;
     }
   } catch (_) {}
-  notifyUser_(`設定反映完了: 更新=${updated} / エラー=${errors}${summaryText}`, errors ? 'WARN' : 'INFO');
+  notifyUser_(`拠点登録の反映完了: 更新=${updated} / エラー=${errors}${summaryText}`, errors ? 'WARN' : 'INFO');
   return { updated, errors, processedRows: setupRowCount, siteCodeResolution };
 }
 
@@ -2392,9 +2312,9 @@ function applyConfigStatusBatch_(updates) {
   const sh = migrateSheetNameIfNeeded_(ss, SHEET_NAMES.CONFIG, LEGACY_CONFIG_SHEET_NAMES) ||
     findSheetByNames_(ss, [SHEET_NAMES.CONFIG].concat(LEGACY_CONFIG_SHEET_NAMES));
   if (!sh) return { updated: 0 };
-  migrateHeadersWithAliases_(sh, Object.values(CONFIG_HEADERS), LEGACY_CONFIG_HEADER_ALIASES);
+  migrateConfigHeaders_(sh);
 
-  const { headerMap, data } = readTable_(sh);
+  const { headerMap, data, dataStartRow } = readConfigTable_(sh);
   if (!headerMap.has(CONFIG_HEADERS.STATUS) || !headerMap.has(CONFIG_HEADERS.LAST_UPDATED) || !headerMap.has(CONFIG_HEADERS.SPREADSHEET_URL)) {
     return { updated: 0 };
   }
@@ -2445,10 +2365,10 @@ function applyConfigStatusBatch_(updates) {
   });
 
   if (statusDirty) {
-    sh.getRange(2, statusCol + 1, data.length, 1).setValues(statusValues);
+    sh.getRange(dataStartRow, statusCol + 1, data.length, 1).setValues(statusValues);
   }
   if (updatedDirty) {
-    sh.getRange(2, updatedCol + 1, data.length, 1).setValues(updatedValues);
+    sh.getRange(dataStartRow, updatedCol + 1, data.length, 1).setValues(updatedValues);
   }
   if (statusDirty || updatedDirty) clearRuntimeCache_();
   return { updated: changedCount };
@@ -2475,9 +2395,9 @@ function applyConfigSheetIdsBatch_(patches) {
   const sh = migrateSheetNameIfNeeded_(ss, SHEET_NAMES.CONFIG, LEGACY_CONFIG_SHEET_NAMES) ||
     findSheetByNames_(ss, [SHEET_NAMES.CONFIG].concat(LEGACY_CONFIG_SHEET_NAMES));
   if (!sh) return { updated: 0 };
-  migrateHeadersWithAliases_(sh, Object.values(CONFIG_HEADERS), LEGACY_CONFIG_HEADER_ALIASES);
+  migrateConfigHeaders_(sh);
 
-  const { headerMap, data } = readTable_(sh);
+  const { headerMap, data, dataStartRow } = readConfigTable_(sh);
   if (!headerMap.has(CONFIG_HEADERS.SPREADSHEET_URL) || data.length === 0) return { updated: 0 };
 
   const urlCol = headerMap.get(CONFIG_HEADERS.SPREADSHEET_URL);
@@ -2531,10 +2451,10 @@ function applyConfigSheetIdsBatch_(patches) {
   });
 
   if (taskDirty && taskCol != null) {
-    sh.getRange(2, taskCol + 1, data.length, 1).setValues(taskValues);
+    sh.getRange(dataStartRow, taskCol + 1, data.length, 1).setValues(taskValues);
   }
   if (membersDirty && membersCol != null) {
-    sh.getRange(2, membersCol + 1, data.length, 1).setValues(membersValues);
+    sh.getRange(dataStartRow, membersCol + 1, data.length, 1).setValues(membersValues);
   }
   if (taskDirty || membersDirty) clearRuntimeCache_();
   return { updated: changed };

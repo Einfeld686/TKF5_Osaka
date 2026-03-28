@@ -165,7 +165,7 @@
 <body>
   <div class="card">
     <h1>設定アシスタント</h1>
-    <div class="muted">入力 -> 接続確認 -> 反映 を1回で実行します。</div>
+    <div class="muted">複数拠点のタスクシートを登録し、期限到来を Slack に定時通知するための設定導線です。</div>
   </div>
 
   <div class="card">
@@ -188,6 +188,11 @@
     <h2>3. 反映結果</h2>
     <div id="applySummary" class="summary muted">未実行</div>
     <ul id="applyList" class="list"></ul>
+  </div>
+
+  <div class="card">
+    <h2>運用状況</h2>
+    <div id="opsSummary" class="summary muted">読み込み中...</div>
   </div>
 
   <script>
@@ -297,6 +302,25 @@
       target.textContent = text;
     }
 
+    function renderOperationStatus(status) {
+      const target = document.getElementById('opsSummary');
+      if (!target) return;
+      if (!status) {
+        target.className = 'summary muted';
+        target.textContent = '未取得';
+        return;
+      }
+      const lastNightly = status.lastNightlyAt || '未実行';
+      const lastMorning = status.lastMorningDispatchAt || '未実行';
+      const failed = Number(status.failedDispatches || 0);
+      const sites = Number(status.enabledSites || 0);
+      target.className = 'summary';
+      target.textContent = '登録拠点: ' + sites +
+        ' / 前回夜間スキャン: ' + lastNightly +
+        ' / 前回朝送信: ' + lastMorning +
+        ' / 送信失敗件数: ' + failed;
+    }
+
     function renderRowsResult(elementId, result) {
       const root = document.getElementById(elementId);
       if (!root) return;
@@ -328,6 +352,17 @@
             suggestionHtml +
           '</li>';
       }).join('');
+    }
+
+    function refreshOperationStatus() {
+      google.script.run
+        .withSuccessHandler((state) => {
+          renderOperationStatus(state && state.operationStatus ? state.operationStatus : null);
+        })
+        .withFailureHandler((err) => {
+          console.error(err);
+        })
+        .getSetupAssistantState_();
     }
 
     function focusError(result) {
@@ -371,6 +406,7 @@
                   renderSummary('applySummary', applyResult, '未実行');
                   renderRowsResult('applyList', applyResult);
                   if (!applyResult || !applyResult.ok) focusError(applyResult);
+                  refreshOperationStatus();
                   setBusy(false);
                 })
                 .withFailureHandler((err) => {
@@ -411,6 +447,7 @@
           maxRows = Number(state && state.maxRows ? state.maxRows : 50);
           currentEntries = Array.isArray(state && state.entries) ? state.entries : [];
           renderRows(currentEntries);
+          renderOperationStatus(state && state.operationStatus ? state.operationStatus : null);
           renderSummary('connectSummary', null, '未実行');
           renderRowsResult('connectList', { rowResults: [] });
           renderSummary('applySummary', null, '未実行');

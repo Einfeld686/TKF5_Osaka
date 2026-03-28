@@ -426,32 +426,33 @@ function migrateSheetNameIfNeeded_(ss, canonicalName, legacyNames) {
   return null;
 }
 
-function migrateHeadersWithAliases_(sheet, canonicalHeaders, aliasMap) {
+function migrateHeadersWithAliases_(sheet, canonicalHeaders, aliasMap, headerRow) {
   if (!sheet || typeof sheet.getRange !== 'function') return false;
   const headers = Array.isArray(canonicalHeaders) ? canonicalHeaders : [];
   if (headers.length === 0) return false;
+  const row = Math.max(1, Math.floor(Number(headerRow || 1)));
 
   const lr = sheet.getLastRow();
   const lc = sheet.getLastColumn();
 
   if (lr === 0 || lc === 0) {
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.getRange(row, 1, 1, headers.length).setValues([headers]);
     return true;
   }
 
-  const headerRow = sheet.getRange(1, 1, 1, lc).getDisplayValues()[0].map(v => String(v || '').trim());
-  const alreadyCanonical = headers.every((h, i) => headerRow[i] === h);
+  const currentHeader = sheet.getRange(row, 1, 1, lc).getDisplayValues()[0].map(v => String(v || '').trim());
+  const alreadyCanonical = headers.every((h, i) => currentHeader[i] === h);
   if (alreadyCanonical) return false;
 
   const idxByHeader = {};
   headers.forEach(header => {
-    let idx = headerRow.indexOf(header);
+    let idx = currentHeader.indexOf(header);
     if (idx === -1 && aliasMap && aliasMap[header]) {
       const aliases = Array.isArray(aliasMap[header]) ? aliasMap[header] : [aliasMap[header]];
       for (const alias of aliases) {
         const aliasText = String(alias || '').trim();
         if (!aliasText) continue;
-        idx = headerRow.indexOf(aliasText);
+        idx = currentHeader.indexOf(aliasText);
         if (idx !== -1) break;
       }
     }
@@ -460,32 +461,32 @@ function migrateHeadersWithAliases_(sheet, canonicalHeaders, aliasMap) {
 
   const hasKnownHeaders = headers.some(h => idxByHeader[h] != null && idxByHeader[h] >= 0);
   if (!hasKnownHeaders) {
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.getRange(row, 1, 1, headers.length).setValues([headers]);
     return true;
   }
 
   let migratedRows = [];
-  if (lr > 1) {
-    const body = sheet.getRange(2, 1, lr - 1, lc).getValues();
+  if (lr > row) {
+    const body = sheet.getRange(row + 1, 1, lr - row, lc).getValues();
     migratedRows = body.map(row => headers.map(h => {
       const idx = idxByHeader[h];
       return (idx != null && idx >= 0) ? row[idx] : '';
     }));
   }
 
-  const clearRange = sheet.getRange(1, 1, Math.max(1, lr), headers.length);
+  const clearRange = sheet.getRange(row, 1, Math.max(1, lr - row + 1), headers.length);
   if (clearRange && typeof clearRange.clearContent === 'function') clearRange.clearContent();
-  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  sheet.getRange(row, 1, 1, headers.length).setValues([headers]);
   if (migratedRows.length) {
-    sheet.getRange(2, 1, migratedRows.length, headers.length).setValues(migratedRows);
+    sheet.getRange(row + 1, 1, migratedRows.length, headers.length).setValues(migratedRows);
   }
   return true;
 }
 
-function applyValidation_(sheet, headerMap, rules) {
+function applyValidation_(sheet, headerMap, rules, startRow) {
   if (!sheet || !headerMap || !rules) return;
-  const startRow = 2;
-  const numRows = Math.max(0, sheet.getMaxRows() - 1);
+  const dataStart = Math.max(1, Math.floor(Number(startRow || 2)));
+  const numRows = Math.max(0, sheet.getMaxRows() - dataStart + 1);
   if (numRows <= 0) return;
 
   for (const header in rules) {
@@ -493,7 +494,7 @@ function applyValidation_(sheet, headerMap, rules) {
     const colIdx = headerMap.get(header);
     if (colIdx == null) continue;
 
-    const range = sheet.getRange(startRow, colIdx + 1, numRows, 1);
+    const range = sheet.getRange(dataStart, colIdx + 1, numRows, 1);
     const rule = rules[header];
 
     if (rule === 'CHECKBOX') {
@@ -511,29 +512,36 @@ function applyValidation_(sheet, headerMap, rules) {
   }
 }
 
-function readTable_(sheet) {
-  const range = sheet.getDataRange();
-  const values = range.getDisplayValues();
-  if (values.length === 0) return { headerIndex: 0, headerMap: new Map(), data: [] };
-  const header = values[0].map(h => String(h).trim());
+function readTable_(sheet, headerRow) {
+  if (!sheet || typeof sheet.getRange !== 'function') {
+    return { headerIndex: 0, headerRow: 1, dataStartRow: 2, headerMap: new Map(), data: [] };
+  }
+  const row = Math.max(1, Math.floor(Number(headerRow || 1)));
+  const lr = sheet.getLastRow();
+  const lc = sheet.getLastColumn();
+  if (lr < row || lc === 0) {
+    return { headerIndex: row - 1, headerRow: row, dataStartRow: row + 1, headerMap: new Map(), data: [] };
+  }
+  const header = sheet.getRange(row, 1, 1, lc).getDisplayValues()[0].map(h => String(h).trim());
   const headerMap = new Map(header.map((h, i) => [h, i]));
-  const data = values.slice(1);
-  return { headerIndex: 0, headerMap, data };
+  const data = (lr > row) ? sheet.getRange(row + 1, 1, lr - row, lc).getDisplayValues() : [];
+  return { headerIndex: row - 1, headerRow: row, dataStartRow: row + 1, headerMap, data };
 }
 
-function ensureHeaders_(sheet, headers) {
+function ensureHeaders_(sheet, headers, headerRow) {
+  const row = Math.max(1, Math.floor(Number(headerRow || 1)));
   const lr = sheet.getLastRow(), lc = sheet.getLastColumn();
   if (lr === 0 || lc === 0) {
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.getRange(row, 1, 1, headers.length).setValues([headers]);
     return new Map(headers.map((h, i) => [h, i]));
   }
-  const cur = sheet.getRange(1, 1, 1, lc).getDisplayValues()[0];
+  const cur = sheet.getRange(row, 1, 1, lc).getDisplayValues()[0];
   const map = new Map(cur.map((h, i) => [h, i]));
   const missing = headers.filter(h => !map.has(h));
   if (missing.length) {
-    sheet.getRange(1, lc + 1, 1, missing.length).setValues([missing]);
+    sheet.getRange(row, lc + 1, 1, missing.length).setValues([missing]);
   }
-  const newHeader = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
+  const newHeader = sheet.getRange(row, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
   return new Map(newHeader.map((h, i) => [h, i]));
 }
 
@@ -622,4 +630,55 @@ function toA1_(row, col) {
     c = Math.floor((c - 1) / 26);
   }
   return `${colName}${Number(row || 0)}`;
+}
+
+function logRun_(handler, level, message, detailObj) {
+  const info = Object.assign({
+    handler: String(handler || ''),
+    level: String(level || 'INFO').toUpperCase(),
+    message: String(message || '')
+  }, detailObj || {});
+  try { Logger.log(JSON.stringify(info)); } catch (_) {}
+  try { if (typeof console !== 'undefined' && console.log) console.log(info); } catch (_) {}
+}
+
+function loadNotificationPreference_() {
+  return null;
+}
+
+function loadTemplateDefinition_() {
+  return null;
+}
+
+function loadEscalationSettings_() {
+  return [];
+}
+
+function shouldSendImmediateByPreference_() {
+  return true;
+}
+
+function applyTaskAttributesToRecord_(rec) {
+  return rec || {};
+}
+
+function setOperationTimestamp_(key, value) {
+  const props = getDocumentPropertiesSafe_();
+  if (!props || typeof props.setProperty !== 'function') return false;
+  try {
+    props.setProperty(String(key || ''), String(value || ''));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function getOperationTimestamp_(key) {
+  const props = getDocumentPropertiesSafe_();
+  if (!props || typeof props.getProperty !== 'function') return '';
+  try {
+    return String(props.getProperty(String(key || '')) || '').trim();
+  } catch (_) {
+    return '';
+  }
 }

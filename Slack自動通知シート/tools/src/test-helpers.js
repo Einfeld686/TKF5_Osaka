@@ -9,14 +9,9 @@ const GAS_FILES = [
   'utils.gs',
   'members.gs',
   'config_repo.gs',
-  'preferences.gs',
   'slack.gs',
   'queue.gs',
-  'digest.gs',
-  'dashboard.gs',
-  'es_intake.gs',
   'handle_edit.gs',
-  'slack_interactive.gs',
   'triggers.gs',
   'setup_assistant.gs'
 ];

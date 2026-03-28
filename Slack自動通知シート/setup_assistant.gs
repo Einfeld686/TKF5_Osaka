@@ -21,6 +21,7 @@ function getSetupAssistantState_() {
   return {
     ok: true,
     summary,
+    operationStatus: buildSetupAssistantOperationStatus_(),
     rowResults: [],
     firstErrorRow: summary && summary.firstError ? summary.firstError.rowNum : null,
     entries,
@@ -61,12 +62,13 @@ function runSetupAssistantConnectivityTest_(entries) {
     try {
       const target = SpreadsheetApp.openById(entry.spreadsheetId);
       ssName = (target && typeof target.getName === 'function') ? String(target.getName() || '') : '';
-    } catch (_) {
+    } catch (e) {
+      const accessStatus = buildSpreadsheetAccessErrorStatus_(e);
       rows[i] = buildSetupAssistantErrorRow_(
         entry.rowNum,
         colNums.spreadsheetUrl,
-        'スプレッドシートに接続できません',
-        '共有権限とURL/IDを確認してください'
+        String(accessStatus || '').replace(/^ERROR:\s*/, ''),
+        '対象シートURL/IDと共有設定を確認してください'
       );
       continue;
     }
@@ -76,12 +78,12 @@ function runSetupAssistantConnectivityTest_(entries) {
     };
     const slackRes = postToSlackResult_(entry.slackWebhook, payload);
     if (!slackRes || !slackRes.ok) {
-      const reason = `Webhook接続に失敗しました${slackRes && slackRes.code ? ` (HTTP ${slackRes.code})` : ''}`;
+      const reason = `通知失敗${slackRes && slackRes.code ? ` (HTTP ${slackRes.code})` : ''}`;
       rows[i] = buildSetupAssistantErrorRow_(
         entry.rowNum,
         colNums.slackWebhook,
         reason,
-        'Webhook URLが有効か確認してください'
+        'Slack Incoming Webhook URLを確認してください'
       );
       continue;
     }
@@ -124,7 +126,6 @@ function runSetupAssistantApply_(entries) {
   const setup = writeSetupAssistantEntries_(writableEntries);
   syncSetupToConfig_({ applyUxOnSync: false });
   if (typeof runPostSyncTasks_ === 'function') runPostSyncTasks_();
-  validateConfig_();
 
   const appliedResults = collectSetupAssistantApplyResults_(setup, writableEntries);
   const response = buildSetupAssistantResponse_('apply', appliedResults, {
@@ -136,7 +137,7 @@ function runSetupAssistantApply_(entries) {
     focusSetupAssistantRow_(setup, response.firstErrorRow, getSetupAssistantColNums_().status);
   }
   notifyUser_(
-    response.ok ? '設定アシスタント: 反映が完了しました。' : '設定アシスタント: エラーがあるため反映を停止しました。',
+    response.ok ? '設定アシスタント: 拠点登録を反映しました。' : '設定アシスタント: エラーがあるため反映を停止しました。',
     response.ok ? 'INFO' : 'WARN',
     { toastSec: Number(APP_CONFIG.SETUP_ASSISTANT_TOAST_SEC || 4) }
   );
@@ -159,9 +160,8 @@ function getSetupAssistantColNums_() {
     enabled: colOf(SETUP_HEADERS.ENABLED, 1),
     spreadsheetUrl: colOf(SETUP_HEADERS.SPREADSHEET_URL, 2),
     slackWebhook: colOf(SETUP_HEADERS.SLACK_WEBHOOK, 3),
-    siteCode: colOf(SETUP_HEADERS.SITE_CODE, 4),
-    status: colOf(SETUP_HEADERS.STATUS, 5),
-    updatedAt: colOf(SETUP_HEADERS.LAST_UPDATED, 6)
+    status: colOf(SETUP_HEADERS.STATUS, 4),
+    updatedAt: colOf(SETUP_HEADERS.LAST_UPDATED, 5)
   };
 }
 
@@ -237,8 +237,8 @@ function validateSetupAssistantEntries_(entries) {
       rows.push(buildSetupAssistantErrorRow_(
         entry.rowNum,
         colNums.spreadsheetUrl,
-        '拠点スプレッドシートURL未入力',
-        '拠点スプレッドシートURLを入力してください'
+        '対象シートURL未入力',
+        '対象シートURLを入力してください'
       ));
       return;
     }
@@ -246,8 +246,8 @@ function validateSetupAssistantEntries_(entries) {
       rows.push(buildSetupAssistantErrorRow_(
         entry.rowNum,
         colNums.slackWebhook,
-        'Slack通知Webhook URL未入力',
-        'Slack通知Webhook URLを入力してください'
+        'Slack通知先URL未入力',
+        'Slack通知先URLを入力してください'
       ));
       return;
     }
@@ -255,7 +255,7 @@ function validateSetupAssistantEntries_(entries) {
       rows.push(buildSetupAssistantErrorRow_(
         entry.rowNum,
         colNums.spreadsheetUrl,
-        'URL/IDが不正です',
+        'URL/ID不正',
         'URL全体またはIDを貼り直してください'
       ));
       return;
@@ -264,7 +264,7 @@ function validateSetupAssistantEntries_(entries) {
       rows.push(buildSetupAssistantErrorRow_(
         entry.rowNum,
         colNums.spreadsheetUrl,
-        'URL重複（上の行と重複）',
+        '重複登録',
         '重複しているURLを整理してください'
       ));
       return;
@@ -273,7 +273,7 @@ function validateSetupAssistantEntries_(entries) {
       rows.push(buildSetupAssistantErrorRow_(
         entry.rowNum,
         colNums.slackWebhook,
-        'Webhook URLの形式が不正です',
+        'Webhook不正',
         'https://hooks.slack.com/services/... 形式で入力してください'
       ));
       return;
@@ -302,13 +302,13 @@ function buildSetupAssistantOkRow_(rowNum, colNum, message) {
 function resolveSetupAssistantSuggestionType_(causeText) {
   const cause = String(causeText || '').trim();
   if (!cause) return '';
-  if (cause.indexOf('URL重複') >= 0) return 'URL_DUPLICATE';
-  if (cause.indexOf('URL/IDが不正') >= 0 || cause.indexOf('URL/ID不正') >= 0 || cause.indexOf('スプレッドシートを開けません') >= 0) {
+  if (cause.indexOf('重複登録') >= 0 || cause.indexOf('URL重複') >= 0) return 'URL_DUPLICATE';
+  if (cause.indexOf('URL/ID不正') >= 0 || cause.indexOf('権限不足') >= 0 || cause.indexOf('接続失敗') >= 0) {
     return 'URL_FORMAT';
   }
-  if (cause.indexOf('拠点スプレッドシートURL未入力') >= 0) return 'MISSING_URL';
-  if (cause.indexOf('Slack通知Webhook URL未入力') >= 0) return 'MISSING_WEBHOOK';
-  if (cause.indexOf('Webhook URLの形式が不正') >= 0 || cause.indexOf('Webhook接続に失敗') >= 0) return 'WEBHOOK_FORMAT';
+  if (cause.indexOf('対象シートURL未入力') >= 0) return 'MISSING_URL';
+  if (cause.indexOf('Slack通知先URL未入力') >= 0) return 'MISSING_WEBHOOK';
+  if (cause.indexOf('Webhook不正') >= 0 || cause.indexOf('通知失敗') >= 0) return 'WEBHOOK_FORMAT';
   return '';
 }
 
@@ -336,7 +336,7 @@ function buildSetupAssistantSuggestionTemplate_(rowNum, suggestionType) {
       '',
       '修正手順:',
       '1) 同じURLを使っている行を確認します',
-      '2) この行を別拠点URLに修正するか、不要なら有効をOFFにします',
+      '2) この行を別拠点URLに修正するか、不要なら有効をFALSEにします',
       '3) 重複解消後に「この内容で設定する」を再実行します'
     ].join('\n');
   }
@@ -347,7 +347,7 @@ function buildSetupAssistantSuggestionTemplate_(rowNum, suggestionType) {
       `対象列: ${SETUP_HEADERS.SPREADSHEET_URL}`,
       '',
       '修正手順:',
-      '1) 拠点スプレッドシートURLまたはIDを入力します',
+      '1) 対象シートURLまたはIDを入力します',
       '2) URL例: https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit',
       '3) 入力後に「この内容で設定する」を再実行します'
     ].join('\n');
@@ -359,7 +359,7 @@ function buildSetupAssistantSuggestionTemplate_(rowNum, suggestionType) {
       `対象列: ${SETUP_HEADERS.SLACK_WEBHOOK}`,
       '',
       '修正手順:',
-      '1) Slack Incoming Webhook URLを入力します',
+      '1) Slack通知先URLを入力します',
       '2) 形式例: https://hooks.slack.com/services/<T>/<B>/<TOKEN>',
       '3) 入力後に「この内容で設定する」を再実行します'
     ].join('\n');
@@ -439,7 +439,6 @@ function buildSetupAssistantEntriesFromSheet_(table, maxRows) {
   const idxEnabled = headerMap.get(SETUP_HEADERS.ENABLED);
   const idxUrl = headerMap.get(SETUP_HEADERS.SPREADSHEET_URL);
   const idxWebhook = headerMap.get(SETUP_HEADERS.SLACK_WEBHOOK);
-  const idxSiteCode = headerMap.get(SETUP_HEADERS.SITE_CODE);
   const idxStatus = headerMap.get(SETUP_HEADERS.STATUS);
 
   const entries = [];
@@ -448,16 +447,14 @@ function buildSetupAssistantEntriesFromSheet_(table, maxRows) {
     const enabled = (idxEnabled != null) ? normalizeSetupAssistantEnabled_(row[idxEnabled]) : true;
     const spreadsheetUrl = (idxUrl != null) ? normalizeSetupAssistantText_(row[idxUrl]) : '';
     const slackWebhook = (idxWebhook != null) ? normalizeSetupAssistantText_(row[idxWebhook]) : '';
-    const siteCode = (idxSiteCode != null) ? normalizeSetupAssistantText_(row[idxSiteCode]) : '';
     const status = (idxStatus != null) ? String(row[idxStatus] || '').trim() : '';
-    const hasContent = !!(spreadsheetUrl || slackWebhook || siteCode || status || !enabled);
+    const hasContent = !!(spreadsheetUrl || slackWebhook || status || !enabled);
     if (!hasContent) continue;
     entries.push({
       rowNum: dataStartRow + i,
       enabled,
       spreadsheetUrl,
       slackWebhook,
-      siteCode,
       status
     });
     if (entries.length >= maxRows) break;
@@ -469,7 +466,6 @@ function buildSetupAssistantEntriesFromSheet_(table, maxRows) {
       enabled: true,
       spreadsheetUrl: '',
       slackWebhook: '',
-      siteCode: '',
       status: ''
     });
   } else if (entries.length < maxRows) {
@@ -478,7 +474,6 @@ function buildSetupAssistantEntriesFromSheet_(table, maxRows) {
       enabled: true,
       spreadsheetUrl: '',
       slackWebhook: '',
-      siteCode: '',
       status: ''
     });
   }
@@ -495,7 +490,6 @@ function writeSetupAssistantEntries_(entries) {
   const idxEnabled = headerMap.get(SETUP_HEADERS.ENABLED);
   const idxUrl = headerMap.get(SETUP_HEADERS.SPREADSHEET_URL);
   const idxWebhook = headerMap.get(SETUP_HEADERS.SLACK_WEBHOOK);
-  const idxSiteCode = headerMap.get(SETUP_HEADERS.SITE_CODE);
   const idxStatus = headerMap.get(SETUP_HEADERS.STATUS);
   const idxUpdated = headerMap.get(SETUP_HEADERS.LAST_UPDATED);
 
@@ -504,7 +498,6 @@ function writeSetupAssistantEntries_(entries) {
     if (idxEnabled != null) row[idxEnabled] = entry.enabled ? enabledOptions[0] : enabledOptions[1];
     if (idxUrl != null) row[idxUrl] = entry.spreadsheetUrl;
     if (idxWebhook != null) row[idxWebhook] = entry.slackWebhook;
-    if (idxSiteCode != null) row[idxSiteCode] = '';
     if (idxStatus != null) row[idxStatus] = '';
     if (idxUpdated != null) row[idxUpdated] = '';
     return row;
@@ -555,4 +548,34 @@ function focusSetupAssistantRow_(setupSheet, rowNum, colNum) {
     if (ss && typeof ss.setActiveSheet === 'function') ss.setActiveSheet(setup);
     if (ss && typeof ss.setActiveRange === 'function') ss.setActiveRange(range);
   } catch (_) {}
+}
+
+function countUnresolvedDispatchFailures_() {
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  const queue = migrateSheetNameIfNeeded_(active, SHEET_NAMES.QUEUE, LEGACY_QUEUE_SHEET_NAMES) ||
+    findSheetByNames_(active, [SHEET_NAMES.QUEUE].concat(LEGACY_QUEUE_SHEET_NAMES));
+  if (!queue || queue.getLastRow() < 2) return 0;
+
+  migrateHeadersWithAliases_(queue, Object.values(QUEUE_HEADERS), LEGACY_QUEUE_HEADER_ALIASES);
+  const headerMap = ensureHeaders_(queue, Object.values(QUEUE_HEADERS));
+  const idxStatus = headerMap.get(QUEUE_HEADERS.STATUS);
+  if (idxStatus == null) return 0;
+
+  const statuses = queue.getRange(2, idxStatus + 1, queue.getLastRow() - 1, 1).getDisplayValues();
+  let failed = 0;
+  statuses.forEach(row => {
+    const status = normalizeQueueStatus_(row && row[0]);
+    if (status === QUEUE_OPTIONS.STATUS.FAILED || status === QUEUE_OPTIONS.STATUS.RETRY_PENDING) failed++;
+  });
+  return failed;
+}
+
+function buildSetupAssistantOperationStatus_() {
+  const enabledSites = cfgLoadAll().filter(row => row && row[CONFIG_HEADERS.ENABLED]).length;
+  return {
+    enabledSites,
+    lastNightlyAt: getOperationTimestamp_('ops:last_nightly_at'),
+    lastMorningDispatchAt: getOperationTimestamp_('ops:last_morning_dispatch_at'),
+    failedDispatches: countUnresolvedDispatchFailures_()
+  };
 }

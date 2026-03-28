@@ -33,8 +33,8 @@ test('Scenario should include 正常 / ERROR / SKIP statuses', () => {
 
   assert.ok(statuses.includes('正常（通知対象）'));
   assert.ok(statuses.includes('SKIP: disabled'));
-  assert.ok(statuses.some((s) => s.startsWith('ERROR: URL重複')));
-  assert.ok(statuses.some((s) => s.startsWith('ERROR: URL/IDが不正です')));
+  assert.ok(statuses.some((s) => s.startsWith('ERROR: 重複登録')));
+  assert.ok(statuses.some((s) => s.startsWith('ERROR: URL/ID不正')));
 });
 
 test('SKIP row should have dedicated style', () => {
@@ -53,7 +53,6 @@ test('Setup headers should distinguish required and auto columns', () => {
   assert.equal(bg['有効'], '#ECF2FB');
   assert.equal(bg['対象シートURL'], '#FFF4D6');
   assert.equal(bg['Slack通知先URL'], '#FFF4D6');
-  assert.equal(bg['拠点ID'], '#EEF2F7');
   assert.equal(bg['状態'], '#EEF2F7');
   assert.equal(bg['最終更新'], '#EEF2F7');
 });

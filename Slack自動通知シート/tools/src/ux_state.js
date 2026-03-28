@@ -9,7 +9,6 @@ const EXPECTED_HEADERS = [
   '有効',
   '対象シートURL',
   'Slack通知先URL',
-  '拠点ID',
   '状態',
   '最終更新'
 ];
@@ -22,21 +21,19 @@ const EXPECTED_WIDTHS = {
   有効: 80,
   対象シートURL: 460,
   'Slack通知先URL': 460,
-  拠点ID: 150,
-  状態: 300,
+  状態: 320,
   最終更新: 170
 };
 
 const EXPECTED_NOTES = {
   有効: '任意',
-  対象シートURL: '必須',
-  'Slack通知先URL': '必須',
-  拠点ID: '入力不要',
-  状態: '入力不要',
-  最終更新: '入力不要'
+  対象シートURL: '必須入力',
+  'Slack通知先URL': '必須入力',
+  状態: '自動項目',
+  最終更新: '自動項目'
 };
 
-const EXPECTED_AUTO_HEADERS = ['拠点ID', '状態', '最終更新'];
+const EXPECTED_AUTO_HEADERS = ['状態', '最終更新'];
 const EXPECTED_REQUIRED_HEADERS = ['対象シートURL', 'Slack通知先URL'];
 const EXPECTED_ERROR_BG = '#FDECEA';
 const EXPECTED_ERROR_FG = '#B3261E';
@@ -238,7 +235,8 @@ function evaluateUxContract(state) {
   pushCheck('status.skip_disabled_exists', hasSkip, 'SKIP: disabled 行がありません');
 
   const hasDup = state.rows.some((r) => String(r.状態 || '').indexOf('ERROR: URL重複') === 0);
-  pushCheck('status.duplicate_exists', hasDup, '重複エラー行がありません');
+  const hasDupNew = state.rows.some((r) => String(r.状態 || '').indexOf('ERROR: 重複登録') === 0);
+  pushCheck('status.duplicate_exists', hasDup || hasDupNew, '重複エラー行がありません');
 
   const menuOk = JSON.stringify(state.menuLabels) === JSON.stringify(EXPECTED_MENU_ORDER);
   pushCheck('menu.order', menuOk, `actual=${JSON.stringify(state.menuLabels)}`);
