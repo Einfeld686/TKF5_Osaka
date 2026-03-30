@@ -4,29 +4,32 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>お仕事通知システム概要</title>
-    <meta name="description" content="お仕事通知システムの現在の仕組み、通知ルール、設定項目、Slack連携上の注意点を整理した公開用HTMLです。">
+    <meta
+      name="description"
+      content="お仕事通知システムの仕組み、通知条件、設定項目、Slack 連携上の注意点を整理した公開用ドキュメントです。"
+    >
     <style>
       :root {
-        --bg: #f4efe6;
-        --paper: rgba(255, 251, 244, 0.96);
-        --paper-strong: #fffdf9;
-        --ink: #1f2b34;
-        --muted: #5d6871;
-        --line: rgba(117, 98, 72, 0.16);
-        --accent: #15566a;
-        --accent-strong: #0f4353;
-        --accent-soft: #dff0f4;
-        --sand: #f0e3cf;
-        --sand-strong: #e8d6b8;
-        --warn: #93491d;
-        --warn-soft: #fde8d7;
-        --good: #1c6f47;
-        --good-soft: #dff4e8;
-        --shadow-lg: 0 28px 60px rgba(42, 36, 27, 0.13);
-        --shadow-sm: 0 10px 28px rgba(42, 36, 27, 0.08);
-        --radius-xl: 30px;
-        --radius-lg: 22px;
-        --radius-md: 16px;
+        --bg: #f4efe8;
+        --surface: #fffdfa;
+        --surface-soft: #faf6ef;
+        --surface-strong: #ffffff;
+        --ink: #18242c;
+        --muted: #5f6a72;
+        --line: #ddd2c1;
+        --line-strong: #cdbda6;
+        --brand: #114f60;
+        --brand-soft: #dceef2;
+        --accent: #89683a;
+        --warn-bg: #fff0e1;
+        --warn-ink: #8b4e1d;
+        --good-bg: #e6f5eb;
+        --good-ink: #216843;
+        --shadow: 0 18px 40px rgba(32, 28, 21, 0.08);
+        --radius-xl: 28px;
+        --radius-lg: 20px;
+        --radius-md: 14px;
+        --content-width: 760px;
       }
 
       * {
@@ -39,63 +42,58 @@
 
       body {
         margin: 0;
+        background:
+          radial-gradient(circle at top left, rgba(17, 79, 96, 0.12), transparent 26%),
+          linear-gradient(180deg, #f8f4ed 0%, var(--bg) 100%);
         color: var(--ink);
         font-family: "Hiragino Sans", "Yu Gothic", sans-serif;
         line-height: 1.75;
-        background:
-          radial-gradient(circle at top left, rgba(21, 86, 106, 0.15), transparent 28%),
-          radial-gradient(circle at 100% 20%, rgba(232, 214, 184, 0.55), transparent 24%),
-          linear-gradient(180deg, #f7f1e8 0%, var(--bg) 100%);
       }
 
       a {
-        color: var(--accent);
+        color: var(--brand);
         text-decoration-thickness: 0.08em;
-        text-underline-offset: 0.18em;
+        text-underline-offset: 0.16em;
       }
 
       code {
+        display: inline-block;
         padding: 0.12em 0.42em;
+        border: 1px solid rgba(17, 79, 96, 0.09);
         border-radius: 999px;
-        background: rgba(21, 86, 106, 0.08);
-        color: var(--accent-strong);
+        background: rgba(17, 79, 96, 0.08);
+        color: var(--brand);
         font-family: "SFMono-Regular", "Menlo", monospace;
         font-size: 0.94em;
       }
 
-      .shell {
-        width: min(1180px, calc(100% - 32px));
-        margin: 28px auto 72px;
+      h1,
+      h2,
+      h3,
+      h4 {
+        margin: 0;
+        font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+        font-weight: 700;
+        letter-spacing: 0.01em;
       }
 
-      .hero {
-        position: relative;
-        overflow: hidden;
+      p {
+        margin: 0;
+      }
+
+      .page {
+        width: min(1240px, calc(100% - 32px));
+        margin: 28px auto 64px;
+      }
+
+      .masthead {
         padding: 34px;
-        border: 1px solid rgba(117, 98, 72, 0.18);
+        border: 1px solid rgba(205, 189, 166, 0.7);
         border-radius: var(--radius-xl);
         background:
-          linear-gradient(145deg, rgba(255, 253, 248, 0.98), rgba(246, 236, 219, 0.94)),
-          var(--paper);
-        box-shadow: var(--shadow-lg);
-      }
-
-      .hero::before {
-        content: "";
-        position: absolute;
-        inset: -120px auto auto -80px;
-        width: 260px;
-        height: 260px;
-        border-radius: 50%;
-        background: radial-gradient(circle, rgba(21, 86, 106, 0.12), transparent 70%);
-        pointer-events: none;
-      }
-
-      .hero-top {
-        display: grid;
-        grid-template-columns: 1.3fr 0.9fr;
-        gap: 26px;
-        align-items: start;
+          linear-gradient(140deg, rgba(255, 253, 250, 0.98), rgba(247, 240, 229, 0.96)),
+          var(--surface);
+        box-shadow: var(--shadow);
       }
 
       .eyebrow {
@@ -105,8 +103,8 @@
         margin-bottom: 14px;
         padding: 7px 14px;
         border-radius: 999px;
-        background: var(--accent-soft);
-        color: var(--accent);
+        background: var(--brand-soft);
+        color: var(--brand);
         font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.08em;
@@ -115,506 +113,541 @@
 
       .eyebrow::before {
         content: "";
-        width: 7px;
-        height: 7px;
+        width: 8px;
+        height: 8px;
         border-radius: 50%;
-        background: var(--accent);
+        background: var(--brand);
       }
 
-      h1,
-      h2,
-      h3 {
-        margin: 0;
-        font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
-        font-weight: 700;
-        letter-spacing: 0.01em;
+      .masthead-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+        gap: 24px;
+        align-items: start;
       }
 
       h1 {
-        font-size: clamp(32px, 5vw, 58px);
-        line-height: 1.08;
+        font-size: clamp(34px, 5vw, 60px);
+        line-height: 1.05;
       }
 
       .lead {
-        max-width: 760px;
-        margin: 16px 0 0;
-        font-size: 18px;
+        max-width: 720px;
+        margin-top: 16px;
         color: var(--muted);
+        font-size: 18px;
       }
 
-      .hero-note {
-        margin-top: 20px;
+      .meta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 18px;
+      }
+
+      .meta-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 38px;
+        padding: 0 14px;
+        border: 1px solid rgba(205, 189, 166, 0.8);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.72);
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .callout-strip {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 22px;
+      }
+
+      .jump-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 16px;
+      }
+
+      .jump-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 38px;
+        padding: 0 14px;
+        border: 1px solid rgba(17, 79, 96, 0.14);
+        border-radius: 999px;
+        background: rgba(17, 79, 96, 0.07);
+        color: var(--brand);
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      .jump-link:hover {
+        background: rgba(17, 79, 96, 0.12);
+      }
+
+      .callout {
         padding: 16px 18px;
-        border-left: 4px solid var(--accent);
-        border-radius: 16px;
-        background: rgba(21, 86, 106, 0.07);
-        color: var(--ink);
+        border: 1px solid rgba(205, 189, 166, 0.8);
+        border-radius: var(--radius-md);
+        background: rgba(255, 255, 255, 0.8);
       }
 
-      .hero-note strong {
-        color: var(--accent-strong);
+      .callout strong {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--brand);
+        font-size: 16px;
       }
 
-      .snapshot {
-        padding: 22px;
-        border-radius: 24px;
-        border: 1px solid rgba(117, 98, 72, 0.18);
-        background:
-          linear-gradient(180deg, rgba(22, 79, 95, 0.95), rgba(15, 60, 73, 0.96)),
-          #103947;
-        color: #f4f5f1;
-        box-shadow: var(--shadow-sm);
-      }
-
-      .snapshot h2 {
-        font-size: 24px;
-        line-height: 1.2;
-      }
-
-      .snapshot p {
-        margin: 10px 0 0;
-        color: rgba(244, 245, 241, 0.78);
+      .callout span {
+        color: var(--muted);
         font-size: 14px;
       }
 
-      .snapshot-list {
+      .hero-card {
+        padding: 22px;
+        border: 1px solid rgba(205, 189, 166, 0.8);
+        border-radius: 24px;
+        background:
+          linear-gradient(180deg, rgba(18, 74, 89, 0.98), rgba(14, 54, 66, 0.98)),
+          #123d4a;
+        color: #f6f7f2;
+      }
+
+      .hero-card h2 {
+        font-size: 26px;
+        line-height: 1.15;
+      }
+
+      .hero-card p {
+        margin-top: 10px;
+        color: rgba(246, 247, 242, 0.78);
+        font-size: 14px;
+      }
+
+      .hero-card ul {
         margin: 18px 0 0;
         padding: 0;
         list-style: none;
       }
 
-      .snapshot-list li {
-        display: flex;
-        gap: 12px;
+      .hero-card li {
+        display: grid;
+        grid-template-columns: 92px 1fr;
+        gap: 10px;
         padding: 12px 0;
         border-top: 1px solid rgba(255, 255, 255, 0.12);
       }
 
-      .snapshot-list li:first-child {
+      .hero-card li:first-child {
         border-top: 0;
         padding-top: 0;
       }
 
-      .snapshot-key {
-        min-width: 88px;
-        color: rgba(244, 245, 241, 0.64);
+      .hero-label {
+        color: rgba(246, 247, 242, 0.62);
         font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.06em;
         text-transform: uppercase;
       }
 
-      .jumpbar {
-        position: sticky;
-        top: 14px;
-        z-index: 4;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
+      .layout {
+        display: grid;
+        grid-template-columns: 280px minmax(0, 1fr);
+        gap: 24px;
         margin-top: 24px;
-        padding: 14px;
-        border: 1px solid rgba(117, 98, 72, 0.18);
-        border-radius: 18px;
-        background: rgba(255, 252, 246, 0.84);
-        backdrop-filter: blur(14px);
-        box-shadow: var(--shadow-sm);
       }
 
-      .jumpbar a {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 9px 14px;
-        border-radius: 999px;
-        background: rgba(21, 86, 106, 0.08);
-        color: var(--accent-strong);
+      .sidebar {
+        position: sticky;
+        top: 16px;
+        align-self: start;
+        display: grid;
+        gap: 16px;
+      }
+
+      .sidebar-card {
+        padding: 18px;
+        border: 1px solid rgba(205, 189, 166, 0.8);
+        border-radius: var(--radius-lg);
+        background: rgba(255, 252, 246, 0.88);
+        box-shadow: var(--shadow);
+      }
+
+      .sidebar-card h3 {
+        font-size: 18px;
+        line-height: 1.2;
+      }
+
+      .sidebar-card p {
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .toc {
+        margin-top: 12px;
+      }
+
+      .toc a {
+        display: block;
+        padding: 9px 10px;
+        border-radius: 10px;
         text-decoration: none;
-        font-size: 13px;
+        color: var(--ink);
+        font-size: 14px;
         font-weight: 700;
       }
 
-      .jumpbar a:hover {
-        background: rgba(21, 86, 106, 0.14);
+      .toc a + a {
+        margin-top: 4px;
       }
 
-      .utility-bar {
-        display: flex;
-        flex-wrap: wrap;
+      .toc a:hover {
+        background: rgba(17, 79, 96, 0.08);
+        color: var(--brand);
+      }
+
+      .quick-facts {
+        display: grid;
         gap: 10px;
         margin-top: 14px;
       }
 
-      .utility-chip {
+      .fact {
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--surface-strong);
+        border: 1px solid rgba(205, 189, 166, 0.75);
+      }
+
+      .fact strong {
+        display: block;
+        margin-bottom: 4px;
+        color: var(--brand);
+        font-size: 14px;
+      }
+
+      .fact span {
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .content {
+        min-width: 0;
+      }
+
+      .section {
+        scroll-margin-top: 18px;
+        padding: 28px;
+        border: 1px solid rgba(205, 189, 166, 0.78);
+        border-radius: var(--radius-lg);
+        background: rgba(255, 252, 246, 0.94);
+        box-shadow: var(--shadow);
+      }
+
+      .section + .section {
+        margin-top: 18px;
+      }
+
+      .section-header {
+        max-width: var(--content-width);
+        margin-bottom: 18px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid rgba(205, 189, 166, 0.72);
+      }
+
+      .section-number {
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        padding: 8px 12px;
-        border-radius: 999px;
-        background: rgba(232, 214, 184, 0.45);
-        border: 1px solid rgba(117, 98, 72, 0.12);
-        color: #5f533f;
-        font-size: 13px;
-        font-weight: 700;
-      }
-
-      .hero-grid {
-        display: grid;
-        grid-template-columns: 1.12fr 0.88fr;
-        gap: 22px;
-        margin-top: 22px;
-      }
-
-      .card,
-      .panel,
-      .preview,
-      .note {
-        border: 1px solid var(--line);
-        border-radius: var(--radius-lg);
-        background: var(--paper);
-        box-shadow: var(--shadow-sm);
-      }
-
-      .card,
-      .panel,
-      .note {
-        padding: 24px;
-      }
-
-      .kicker {
-        display: inline-block;
         margin-bottom: 10px;
-        color: var(--accent);
+        color: var(--brand);
         font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
       }
 
-      .stats {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
-      }
-
-      .stat {
-        padding: 16px;
-        border-radius: 18px;
-        background: linear-gradient(180deg, #fdf9f1 0%, #f8f1e3 100%);
-        border: 1px solid rgba(117, 98, 72, 0.12);
-      }
-
-      .stat strong {
-        display: block;
-        margin-bottom: 6px;
-        font-size: 28px;
-        line-height: 1.1;
-        color: var(--accent-strong);
-      }
-
-      .stat span {
-        color: var(--muted);
-        font-size: 14px;
-      }
-
-      .summary-points {
-        margin: 18px 0 0;
-        padding: 0;
-        list-style: none;
-      }
-
-      .summary-points li {
-        position: relative;
-        padding-left: 16px;
-        color: var(--muted);
-      }
-
-      .summary-points li + li {
-        margin-top: 8px;
-      }
-
-      .summary-points li::before {
+      .section-number::before {
         content: "";
-        position: absolute;
-        left: 0;
-        top: 0.78em;
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--accent);
-        transform: translateY(-50%);
-      }
-
-      .preview {
-        overflow: hidden;
-        padding: 0;
-      }
-
-      .preview-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 14px 18px;
-        background: #202d37;
-        color: #f4f5f1;
-        font-size: 13px;
-        letter-spacing: 0.04em;
-      }
-
-      .preview-body {
-        padding: 18px;
-        background: linear-gradient(180deg, #fffefb 0%, #faf3e7 100%);
-      }
-
-      .slack-card {
-        padding: 16px;
-        border-radius: 18px;
-        background: #ffffff;
-        border: 1px solid rgba(117, 98, 72, 0.12);
-      }
-
-      .slack-line {
-        margin: 0;
-      }
-
-      .slack-line + .slack-line {
-        margin-top: 10px;
-      }
-
-      .pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 14px;
-        border-radius: 999px;
-        background: #e8f3f6;
-        color: var(--accent-strong);
-        font-weight: 700;
-        font-size: 13px;
-      }
-
-      .button-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin-top: 14px;
-      }
-
-      .button {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 40px;
-        padding: 0 16px;
-        border-radius: 12px;
-        border: 1px solid rgba(21, 86, 106, 0.14);
-        background: rgba(21, 86, 106, 0.08);
-        color: var(--accent-strong);
-        font-weight: 700;
-        font-size: 14px;
-      }
-
-      .message {
-        margin-top: 16px;
-        padding: 16px;
-        border-radius: 18px;
-        background: #faf7f1;
-        border: 1px solid rgba(117, 98, 72, 0.12);
-      }
-
-      .message-title {
-        margin: 0;
-        font-weight: 700;
-        font-size: 16px;
-      }
-
-      .message-meta,
-      .message-copy {
-        margin: 8px 0 0;
-        color: var(--muted);
-        font-size: 14px;
-      }
-
-      .message-list {
-        margin: 14px 0 0;
-        padding-left: 18px;
-      }
-
-      .section {
-        margin-top: 30px;
-      }
-
-      .section-header {
-        margin-bottom: 14px;
+        width: 24px;
+        height: 1px;
+        background: currentColor;
       }
 
       .section-header h2 {
-        font-size: 30px;
-        line-height: 1.15;
+        font-size: 32px;
+        line-height: 1.14;
       }
 
       .section-header p {
-        max-width: 760px;
-        margin: 10px 0 0;
+        margin-top: 10px;
         color: var(--muted);
+        font-size: 16px;
       }
 
-      .timeline {
+      .grid-2 {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 16px;
+        margin-top: 20px;
       }
 
-      .step {
+      .mini-card {
         position: relative;
-        padding: 22px 20px;
-        border-radius: 20px;
-        border: 1px solid var(--line);
-        background: rgba(255, 252, 246, 0.92);
-        box-shadow: var(--shadow-sm);
+        overflow: hidden;
+        padding: 18px;
+        border: 1px solid rgba(205, 189, 166, 0.75);
+        border-radius: var(--radius-md);
+        background: var(--surface-strong);
       }
 
-      .step-number {
-        width: 38px;
-        height: 38px;
-        display: inline-grid;
-        place-items: center;
-        margin-bottom: 12px;
-        border-radius: 50%;
-        background: var(--accent);
-        color: #fff;
-        font-weight: 700;
+      .mini-card::before,
+      .rule::before,
+      .notice::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 4px;
+        background: linear-gradient(90deg, var(--brand), rgba(17, 79, 96, 0.14));
       }
 
-      .step strong {
-        display: block;
-        margin-bottom: 8px;
-        font-size: 18px;
-      }
-
-      .step p {
-        margin: 0;
-        color: var(--muted);
-      }
-
-      .two-col {
-        display: grid;
-        grid-template-columns: 1.1fr 0.9fr;
-        gap: 20px;
-      }
-
-      .panel h3,
-      .note h3 {
-        font-size: 22px;
+      .mini-card h3,
+      .mini-card h4 {
+        font-size: 20px;
         line-height: 1.2;
       }
 
-      .panel p {
-        margin: 12px 0 0;
+      .mini-card p {
+        margin-top: 10px;
         color: var(--muted);
       }
 
       .chip-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 10px;
+        gap: 8px;
         margin-top: 14px;
       }
 
       .chip {
-        padding: 8px 12px;
+        display: inline-flex;
+        align-items: center;
+        min-height: 34px;
+        padding: 0 12px;
+        border: 1px solid rgba(205, 189, 166, 0.85);
         border-radius: 999px;
-        background: #f8efe0;
-        border: 1px solid rgba(117, 98, 72, 0.1);
-        color: #5f533f;
+        background: var(--surface-soft);
+        color: var(--accent);
         font-size: 13px;
         font-weight: 700;
       }
 
+      .doc-list,
+      .doc-ol {
+        margin: 14px 0 0;
+        padding-left: 18px;
+      }
+
+      .doc-list li + li,
+      .doc-ol li + li {
+        margin-top: 8px;
+      }
+
       .definition-table {
         width: 100%;
+        margin-top: 14px;
         border-collapse: collapse;
-        margin-top: 10px;
         font-size: 14px;
       }
 
       .definition-table th,
       .definition-table td {
         padding: 12px 10px;
-        border-bottom: 1px solid rgba(117, 98, 72, 0.12);
-        text-align: left;
+        border-bottom: 1px solid rgba(205, 189, 166, 0.7);
         vertical-align: top;
+        text-align: left;
       }
 
       .definition-table th {
         width: 30%;
         color: var(--ink);
-        background: rgba(248, 241, 227, 0.8);
+        background: var(--surface-soft);
         font-weight: 700;
-      }
-
-      .rule-list,
-      .bullet-list,
-      .ordered-list {
-        margin: 14px 0 0;
-        padding-left: 18px;
-      }
-
-      .rule-list li + li,
-      .bullet-list li + li,
-      .ordered-list li + li {
-        margin-top: 8px;
       }
 
       .rule-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 12px;
-        margin-top: 16px;
+        margin-top: 18px;
       }
 
-      .rule-card {
-        padding: 14px 16px;
-        border-radius: 16px;
-        background: #fbf7ef;
-        border: 1px solid rgba(117, 98, 72, 0.12);
+      .rule {
+        position: relative;
+        overflow: hidden;
+        padding: 16px;
+        border: 1px solid rgba(205, 189, 166, 0.75);
+        border-radius: 14px;
+        background: var(--surface-strong);
       }
 
-      .rule-card strong {
+      .rule strong {
         display: block;
-        margin-bottom: 4px;
-        color: var(--accent-strong);
+        margin-bottom: 5px;
+        color: var(--brand);
+        font-size: 16px;
       }
 
-      .rule-card span {
+      .rule span {
         color: var(--muted);
         font-size: 14px;
       }
 
-      .note.warn {
-        background: var(--warn-soft);
-        border-color: rgba(147, 73, 29, 0.18);
-      }
-
-      .note.good {
-        background: var(--good-soft);
-        border-color: rgba(28, 111, 71, 0.18);
-      }
-
-      .note p {
-        margin: 10px 0 0;
-      }
-
-      .source {
-        margin-top: 30px;
-        padding: 18px 20px;
+      .sample-shell {
+        margin-top: 20px;
+        border: 1px solid rgba(205, 189, 166, 0.8);
         border-radius: 18px;
-        background: rgba(255, 252, 246, 0.86);
-        border: 1px solid var(--line);
+        overflow: hidden;
+        background: var(--surface-strong);
+      }
+
+      .sample-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 16px;
+        background: #202c35;
+        color: #f5f5f1;
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .sample-body {
+        padding: 18px;
+        background: linear-gradient(180deg, #fffefb 0%, #faf5ec 100%);
+      }
+
+      .sample-card {
+        max-width: 620px;
+        padding: 18px;
+        border: 1px solid rgba(205, 189, 166, 0.72);
+        border-radius: 16px;
+        background: #ffffff;
+      }
+
+      .sample-row + .sample-row {
+        margin-top: 10px;
+      }
+
+      .sample-type {
+        display: inline-flex;
+        align-items: center;
+        min-height: 34px;
+        padding: 0 12px;
+        border-radius: 999px;
+        background: var(--brand-soft);
+        color: var(--brand);
+        font-weight: 700;
+        font-size: 13px;
+      }
+
+      .sample-button-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .sample-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 38px;
+        padding: 0 14px;
+        border: 1px solid rgba(17, 79, 96, 0.16);
+        border-radius: 12px;
+        background: rgba(17, 79, 96, 0.08);
+        color: var(--brand);
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .sample-title {
+        font-size: 17px;
+        font-weight: 700;
+      }
+
+      .sample-meta,
+      .sample-copy {
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .sample-list {
+        margin: 0;
+        padding-left: 18px;
+      }
+
+      .notice-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 20px;
+      }
+
+      .notice {
+        position: relative;
+        overflow: hidden;
+        padding: 20px;
+        border: 1px solid rgba(205, 189, 166, 0.75);
+        border-radius: 16px;
+      }
+
+      .notice h3 {
+        font-size: 20px;
+      }
+
+      .notice p {
+        margin-top: 10px;
+      }
+
+      .notice.warn {
+        background: var(--warn-bg);
+        color: var(--warn-ink);
+      }
+
+      .notice.good {
+        background: var(--good-bg);
+        color: var(--good-ink);
+      }
+
+      .notice.warn p,
+      .notice.good p {
+        color: inherit;
+      }
+
+      .footnote {
+        margin-top: 20px;
+        padding: 16px 18px;
+        border: 1px solid rgba(205, 189, 166, 0.75);
+        border-radius: 14px;
+        background: rgba(255, 252, 246, 0.84);
         color: var(--muted);
         font-size: 13px;
       }
 
-      .print-only {
+      .print-note {
         display: none;
       }
 
@@ -623,526 +656,594 @@
         margin: 14mm 12mm;
       }
 
+      @media (max-width: 1100px) {
+        .layout,
+        .masthead-grid,
+        .grid-2,
+        .notice-grid,
+        .callout-strip,
+        .rule-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .sidebar {
+          position: static;
+        }
+      }
+
+      @media (max-width: 720px) {
+        .page {
+          width: min(100% - 20px, 1240px);
+          margin: 16px auto 40px;
+        }
+
+        .masthead,
+        .section {
+          padding: 22px;
+        }
+
+        .meta-row,
+        .chip-row {
+          gap: 8px;
+        }
+
+        h1 {
+          font-size: 38px;
+        }
+
+        .section-header h2 {
+          font-size: 28px;
+        }
+
+        .hero-card li {
+          grid-template-columns: 1fr;
+          gap: 4px;
+        }
+      }
+
       @media print {
         html {
           scroll-behavior: auto;
         }
 
         body {
-          background: #fff;
-          color: #111;
-          font-size: 11pt;
-          line-height: 1.6;
+          background: #ffffff;
+          color: #111111;
+          font-size: 10.8pt;
+          line-height: 1.58;
         }
 
         a {
-          color: #111;
+          color: #111111;
+          text-decoration: none;
         }
 
-        .shell {
+        a[href^="http"]::after {
+          content: " (" attr(href) ")";
+          font-size: 9pt;
+          color: #555555;
+        }
+
+        .page {
           width: 100%;
           margin: 0;
         }
 
-        .hero,
-        .card,
-        .panel,
-        .preview,
-        .note,
-        .step,
-        .source {
-          border: 1px solid #cfcfcf;
-          background: #fff;
+        .masthead,
+        .section,
+        .sidebar-card,
+        .mini-card,
+        .rule,
+        .notice,
+        .sample-shell,
+        .footnote,
+        .callout,
+        .fact {
           box-shadow: none;
+          background: #ffffff;
+          border: 1px solid #cfcfcf;
         }
 
-        .hero {
+        .masthead {
           padding: 0;
           border: 0;
           background: transparent;
         }
 
-        .hero::before,
-        .jumpbar,
-        .utility-bar,
-        .button-row {
-          display: none !important;
-        }
-
-        .hero-top,
-        .hero-grid,
-        .two-col,
-        .timeline,
-        .stats,
+        .layout,
+        .masthead-grid,
+        .callout-strip,
+        .grid-2,
+        .notice-grid,
         .rule-grid {
           grid-template-columns: 1fr;
         }
 
-        .hero-note,
-        .stat,
-        .message,
+        .sidebar {
+          position: static;
+          order: -1;
+        }
+
+        .eyebrow,
+        .meta-pill,
+        .jump-link,
+        .sample-type,
+        .sample-button,
         .chip,
-        .pill,
         code {
-          border: 1px solid #d8d8d8;
-          background: #fff;
-          color: #111;
+          color: #111111;
+          background: #ffffff;
+          border: 1px solid #d2d2d2;
         }
 
-        .preview-head {
-          background: #fff;
-          color: #111;
-          border-bottom: 1px solid #d8d8d8;
+        .hero-card,
+        .sample-head {
+          color: #111111;
+          background: #ffffff;
+          border: 1px solid #d2d2d2;
         }
 
-        .preview-body,
-        .stat,
-        .message,
-        .slack-card {
-          background: #fff;
-        }
-
-        .eyebrow {
-          border: 1px solid #d8d8d8;
-          background: #fff;
-          color: #111;
-        }
-
-        .snapshot {
-          color: #111;
-        }
-
-        .snapshot p,
-        .snapshot-key,
-        .panel p,
+        .hero-card p,
+        .hero-label,
         .lead,
+        .sample-meta,
+        .sample-copy,
+        .callout span,
+        .fact span,
         .section-header p,
-        .message-meta,
-        .message-copy,
-        .stat span,
-        .summary-points li,
-        .step p,
-        .source {
-          color: #333;
+        .mini-card p,
+        .rule span,
+        .footnote {
+          color: #333333;
         }
 
-        .print-only {
+        .print-note {
           display: block;
-          margin-bottom: 18px;
+          margin-bottom: 16px;
           padding: 12px 14px;
-          border: 1px solid #d8d8d8;
+          border: 1px solid #d2d2d2;
           border-radius: 12px;
-          background: #fff;
-          font-size: 10.5pt;
+          background: #ffffff;
+          font-size: 10pt;
+        }
+
+        .jump-row {
+          display: none;
         }
 
         .section,
-        .panel,
-        .note,
-        .preview,
-        .step {
+        .mini-card,
+        .notice,
+        .rule,
+        .sample-shell,
+        .sidebar-card {
           break-inside: avoid;
           page-break-inside: avoid;
-        }
-
-        .section {
-          margin-top: 18px;
-        }
-
-        .source {
-          margin-top: 20px;
-        }
-      }
-
-      @media (max-width: 980px) {
-        .hero-top,
-        .hero-grid,
-        .two-col,
-        .timeline {
-          grid-template-columns: 1fr;
-        }
-
-        .stats,
-        .rule-grid {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      @media (max-width: 640px) {
-        .shell {
-          width: min(100% - 20px, 1000px);
-          margin: 16px auto 44px;
-        }
-
-        .hero,
-        .card,
-        .panel,
-        .note {
-          padding: 20px;
-        }
-
-        .jumpbar {
-          top: 8px;
-          gap: 8px;
-          padding: 10px;
-        }
-
-        .jumpbar a {
-          width: 100%;
-          justify-content: center;
-        }
-
-        h1 {
-          font-size: 34px;
-        }
-
-        .section-header h2 {
-          font-size: 26px;
         }
       }
     </style>
   </head>
   <body>
-    <main class="shell">
-      <div class="print-only">
+    <main class="page">
+      <div class="print-note">
         <strong>印刷用メモ:</strong>
-        このページは GitHub Pages 公開と印刷配布の両対応を想定しています。
-        画面用のナビゲーションや装飾は印刷時に省き、要点だけが残るようにしています。
+        このページはブラウザ閲覧と印刷配布の両方を想定して構成しています。
+        画面用の装飾は印刷時に削り、説明資料として読みやすい形に切り替わります。
       </div>
 
-      <header class="hero" id="top">
-        <div class="hero-top">
+      <header class="masthead" id="top">
+        <div class="masthead-grid">
           <div>
-            <span class="eyebrow">Current Notification System</span>
-            <h1>お仕事通知システムの現在地</h1>
+            <span class="eyebrow">Public Explainer</span>
+            <h1>お仕事通知システム概要</h1>
             <p class="lead">
-              Googleスプレッドシート上のタスク表を読み取り、期限に応じて Slack へ通知する現在の運用を、
-              非エンジニアでも追いやすいように整理した説明ページです。
-              「何が自動で行われるか」「どこを設定すればよいか」「どこに注意が必要か」を先に把握できる構成にしています。
+              Google スプレッドシート上のタスク表を読み取り、期限に応じて Slack へ通知する仕組みをまとめた公開用ドキュメントです。
+              まず全体像を把握し、次に通知条件や運用上の注意へ進めるように情報の順番を整理しています。
             </p>
-            <div class="hero-note">
-              <strong>一言でいうと:</strong>
-              定時にタスク表を走査し、未完了タスクだけを期限別にまとめて Slack へ送る仕組みです。
-              追加時の検知や送信済み管理も内部で持っています。
+
+            <div class="meta-row">
+              <span class="meta-pill">更新日: 2026-03-30</span>
+              <span class="meta-pill">公開URL: GitHub Pages</span>
+              <span class="meta-pill">配布形式: Web / Print</span>
+            </div>
+
+            <div class="callout-strip">
+              <div class="callout">
+                <strong>何をするものか</strong>
+                <span>タスクシートを定時走査し、未完了タスクを Slack にまとめて通知します。</span>
+              </div>
+              <div class="callout">
+                <strong>今の前提</strong>
+                <span>シート名は自由ですが、表のレイアウトは現在の決め打ち構造を使います。</span>
+              </div>
+              <div class="callout">
+                <strong>見るべき箇所</strong>
+                <span>まずは「通知ルール」と「運用メモ」を読むと全体がつかみやすいです。</span>
+              </div>
+            </div>
+
+            <div class="jump-row" aria-label="主要セクションへのショートカット">
+              <a class="jump-link" href="#rules">通知ルールを見る</a>
+              <a class="jump-link" href="#operations">運用メモを見る</a>
+              <a class="jump-link" href="#publish">公開URLを見る</a>
             </div>
           </div>
 
-          <aside class="snapshot">
-            <h2>いまの仕様</h2>
-            <p>まず押さえるべき判断ポイントを右側に集約しています。</p>
-            <ul class="snapshot-list">
+          <aside class="hero-card">
+            <h2>最初に押さえるべきこと</h2>
+            <p>運用の判断に直結する要点を右側にまとめています。</p>
+            <ul>
               <li>
-                <span class="snapshot-key">対象</span>
-                <span>内部シート以外の任意シート名。<code>toH</code> や <code>大阪チーム</code> でも可。</span>
+                <span class="hero-label">対象</span>
+                <span>内部シート以外なら <code>toH</code> や <code>大阪チーム</code> のような名前でも通知対象です。</span>
               </li>
               <li>
-                <span class="snapshot-key">時刻</span>
-                <span>毎日 1 回、設定シートの時刻で定時通知。</span>
+                <span class="hero-label">通知時刻</span>
+                <span>定時通知は設定シートで指定した時刻に毎日実行されます。</span>
               </li>
               <li>
-                <span class="snapshot-key">種類</span>
-                <span>追加時 / 5日前 / 3日前 / 1日前 / 当日 / 超過後。</span>
+                <span class="hero-label">通知種類</span>
+                <span>追加時 / 5日前 / 3日前 / 1日前 / 当日 / 超過後 の 6 種類です。</span>
               </li>
               <li>
-                <span class="snapshot-key">注意</span>
+                <span class="hero-label">注意点</span>
                 <span>Slack ボタンは Interactivity の Request URL 未設定だと警告が出ます。</span>
               </li>
             </ul>
           </aside>
         </div>
+      </header>
 
-        <nav class="jumpbar" aria-label="セクション移動">
-          <a href="#overview">全体像</a>
-          <a href="#scope">対象シート</a>
-          <a href="#rules">通知ルール</a>
-          <a href="#message">通知の見え方</a>
-          <a href="#operations">運用メモ</a>
-          <a href="#publish">公開方法</a>
-        </nav>
-
-        <div class="utility-bar" aria-label="利用目的">
-          <span class="utility-chip">GitHub Pages 公開を想定</span>
-          <span class="utility-chip">ブラウザ印刷でも読みやすい構成</span>
-          <span class="utility-chip">非エンジニア向けの説明資料</span>
-        </div>
-
-        <div class="hero-grid">
-          <section class="card">
-            <span class="kicker">Quick Summary</span>
-            <div class="stats">
-              <div class="stat">
-                <strong>毎日定時</strong>
-                <span>設定シートの時刻に合わせて通知を実行</span>
-              </div>
-              <div class="stat">
-                <strong>任意シート名</strong>
-                <span>月名固定ではなく、内部シート以外なら対象</span>
-              </div>
-              <div class="stat">
-                <strong>6種類</strong>
-                <span>追加時から超過後までの通知を区別</span>
-              </div>
-              <div class="stat">
-                <strong>状態管理</strong>
-                <span>通知済みや初回検知を通知状態シートに保持</span>
-              </div>
-            </div>
-            <ul class="summary-points">
-              <li>シート名の自由度は上がっていますが、表のレイアウト前提は維持されています。</li>
-              <li>超過後通知は金曜日だけ評価され、さらに ON/OFF を切り替えられます。</li>
-              <li>通知には「お仕事管理シートを開く」と「関連ファイル」のボタンが付きます。</li>
-            </ul>
+      <div class="layout">
+        <aside class="sidebar" aria-label="補助ナビゲーション">
+          <section class="sidebar-card">
+            <h3>目次</h3>
+            <nav class="toc">
+              <a href="#overview">1. 全体像</a>
+              <a href="#scope">2. 対象シートと前提</a>
+              <a href="#rules">3. 通知ルール</a>
+              <a href="#message">4. 通知の見え方</a>
+              <a href="#operations">5. 運用メモ</a>
+              <a href="#publish">6. 公開と共有</a>
+            </nav>
           </section>
 
-          <section class="preview" aria-label="Slack通知サンプル">
-            <div class="preview-head">
-              <span>Slack 通知イメージ</span>
-              <span>Current Layout</span>
+          <section class="sidebar-card">
+            <h3>クイックファクト</h3>
+            <div class="quick-facts">
+              <div class="fact">
+                <strong>任意シート名</strong>
+                <span>月シート固定ではありません。</span>
+              </div>
+              <div class="fact">
+                <strong>超過後通知</strong>
+                <span>金曜日のみ評価、ON/OFF 可。</span>
+              </div>
+              <div class="fact">
+                <strong>公開ページ</strong>
+                <span><a href="https://einfeld686.github.io/TKF5_Osaka/">GitHub Pages で公開中</a></span>
+              </div>
             </div>
-            <div class="preview-body">
-              <div class="slack-card">
-                <p class="slack-line"><strong>:bell: 定時通知</strong></p>
-                <div class="button-row">
-                  <span class="button">お仕事管理シートを開く</span>
-                </div>
+          </section>
 
-                <div class="message">
-                  <span class="pill">:date: 1日前</span>
-                  <p class="message-title">後輩への連絡</p>
-                  <p class="message-meta">toH | 期限: 3/31(火)</p>
-                  <p class="message-copy">未完了: 20名</p>
-                  <ul class="message-list">
+          <section class="sidebar-card">
+            <h3>読み方の目安</h3>
+            <p>
+              初めて読む人は、まず「全体像」→「通知ルール」→「運用メモ」の順で読むと理解しやすいです。
+            </p>
+          </section>
+        </aside>
+
+        <div class="content">
+          <section class="section" id="overview">
+            <div class="section-header">
+              <span class="section-number">Section 01</span>
+              <h2>全体像</h2>
+              <p>
+                このシステムは、タスクを読む、通知条件を判定する、Slack へ送る、送信済み状態を記録する、という4段階で動いています。
+                単純な一括送信ではなく、状態管理を持った運用向けの通知です。
+              </p>
+            </div>
+
+            <div class="grid-2">
+              <article class="mini-card">
+                <h3>1. 設定を読む</h3>
+                <p>Slack 通知先、名簿、通知時刻、各通知タイプの ON/OFF を設定シートから読み込みます。</p>
+              </article>
+              <article class="mini-card">
+                <h3>2. タスクを走査する</h3>
+                <p>内部シートを除いたシートを走査し、4〜6行目と担当者行からタスク情報を構築します。</p>
+              </article>
+              <article class="mini-card">
+                <h3>3. 条件を判定する</h3>
+                <p>期限との差分と送信済み状態を照合し、送るべきタスクだけを通知種類ごとにまとめます。</p>
+              </article>
+              <article class="mini-card">
+                <h3>4. Slackへ送って記録する</h3>
+                <p>通知後に送信済みフラグを更新し、同じ条件での重複送信を防ぎます。</p>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="scope">
+            <div class="section-header">
+              <span class="section-number">Section 02</span>
+              <h2>対象シートと前提</h2>
+              <p>
+                現在はシート名の月固定ルールを外しているため、通知対象は「内部シートではない任意シート」です。
+                ただし、表の構造は既存レイアウト前提のままです。
+              </p>
+            </div>
+
+            <div class="grid-2">
+              <article class="mini-card">
+                <h3>対象となるシート名</h3>
+                <div class="chip-row">
+                  <span class="chip">4月</span>
+                  <span class="chip">toH</span>
+                  <span class="chip">大阪チーム</span>
+                  <span class="chip">2026年4月</span>
+                </div>
+                <ul class="doc-list">
+                  <li>空でない名前であれば対象になり得ます。</li>
+                  <li>月名でなくても通知本文にそのまま表示されます。</li>
+                </ul>
+              </article>
+
+              <article class="mini-card">
+                <h3>対象外の内部シート</h3>
+                <div class="chip-row">
+                  <span class="chip">設定</span>
+                  <span class="chip">テンプレート</span>
+                  <span class="chip">通知状態</span>
+                </div>
+                <ul class="doc-list">
+                  <li>運用用や状態保持用のシートは通知対象から除外しています。</li>
+                </ul>
+              </article>
+            </div>
+
+            <div class="grid-2">
+              <article class="mini-card">
+                <h3>シート内レイアウト</h3>
+                <table class="definition-table">
+                  <tr><th>4行目</th><td>タスク名</td></tr>
+                  <tr><th>5行目</th><td>期限日</td></tr>
+                  <tr><th>6行目</th><td>関連ファイル URL</td></tr>
+                  <tr><th>D列</th><td>担当者名</td></tr>
+                  <tr><th>E列以降</th><td>タスク列とチェック列</td></tr>
+                </table>
+              </article>
+
+              <article class="mini-card">
+                <h3>補足</h3>
+                <ul class="doc-list">
+                  <li>シート名の自由度は上がっていますが、表の位置関係はまだ固定です。</li>
+                  <li>表構造がずれると通知対象として正しく読めません。</li>
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="rules">
+            <div class="section-header">
+              <span class="section-number">Section 03</span>
+              <h2>通知ルール</h2>
+              <p>
+                通知対象になるのは、未完了担当者が1人以上いるタスクだけです。
+                そのうえで、期限との差分と既存の送信履歴を見て通知種類を決めています。
+              </p>
+            </div>
+
+            <div class="rule-grid">
+              <article class="rule">
+                <strong>追加時</strong>
+                <span>初回検知当日は「本日追加」、それ以降は「先日追加」。</span>
+              </article>
+              <article class="rule">
+                <strong>5日前</strong>
+                <span>期限まで5日。設定で ON/OFF 可。</span>
+              </article>
+              <article class="rule">
+                <strong>3日前</strong>
+                <span>期限まで3日。設定で ON/OFF 可。</span>
+              </article>
+              <article class="rule">
+                <strong>1日前</strong>
+                <span>期限まで1日。設定で ON/OFF 可。</span>
+              </article>
+              <article class="rule">
+                <strong>当日</strong>
+                <span>期限当日。設定で ON/OFF 可。</span>
+              </article>
+              <article class="rule">
+                <strong>超過後</strong>
+                <span>期限超過かつ金曜日のみ。設定で ON/OFF 可。</span>
+              </article>
+            </div>
+
+            <div class="grid-2">
+              <article class="mini-card">
+                <h3>設定項目</h3>
+                <table class="definition-table">
+                  <tr>
+                    <th>必須</th>
+                    <td>Slack通知先URL / 名簿スプレッドシートID / 名簿シート名 / 氏名列 / Slack ID列 / 定時通知時刻</td>
+                  </tr>
+                  <tr>
+                    <th>任意</th>
+                    <td>追加時 / 5日前 / 3日前 / 1日前 / 当日 / 超過後 の ON/OFF</td>
+                  </tr>
+                  <tr>
+                    <th>時刻形式</th>
+                    <td><code>HH:mm</code> の 15 分刻み</td>
+                  </tr>
+                </table>
+              </article>
+
+              <article class="mini-card">
+                <h3>見ておくべき挙動</h3>
+                <ul class="doc-list">
+                  <li>送信済み情報を見て重複通知を抑えます。</li>
+                  <li>超過後は毎日送るのではなく、金曜日だけ判定します。</li>
+                  <li>即時通知は確認用に「今送るとしたら何が対象か」を見たいときに使います。</li>
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="message">
+            <div class="section-header">
+              <span class="section-number">Section 04</span>
+              <h2>通知の見え方</h2>
+              <p>
+                受け手は Slack 上で、通知種別、対象タスク、期限、未完了人数、担当者、関連ファイルまでを把握できます。
+                先頭にはシート全体へ戻る導線も置いています。
+              </p>
+            </div>
+
+            <div class="sample-shell">
+              <div class="sample-head">
+                <span>Slack Preview</span>
+                <span>Current Format</span>
+              </div>
+              <div class="sample-body">
+                <div class="sample-card">
+                  <div class="sample-row"><strong>:bell: 定時通知</strong></div>
+                  <div class="sample-row sample-button-row">
+                    <span class="sample-button">お仕事管理シートを開く</span>
+                  </div>
+                  <div class="sample-row">
+                    <span class="sample-type">:date: 1日前</span>
+                  </div>
+                  <div class="sample-row sample-title">後輩への連絡</div>
+                  <div class="sample-row sample-meta">toH | 期限: 3/31(火)</div>
+                  <div class="sample-row sample-copy">未完了: 20名</div>
+                  <div class="sample-row sample-copy">担当者</div>
+                  <ul class="sample-list">
                     <li>田中さん</li>
                     <li>佐藤さん</li>
                   </ul>
-                  <div class="button-row">
-                    <span class="button">関連ファイル</span>
+                  <div class="sample-row sample-button-row">
+                    <span class="sample-button">関連ファイル</span>
                   </div>
                 </div>
               </div>
             </div>
+
+            <div class="grid-2">
+              <article class="mini-card">
+                <h3>表示上の特徴</h3>
+                <ul class="doc-list">
+                  <li>通知種別ごとにタスクがまとまります。</li>
+                  <li>各タスクは <code>シート名 | 期限</code> の形で見えます。</li>
+                  <li>関連ファイルURLがある場合は別ボタンが付きます。</li>
+                </ul>
+              </article>
+
+              <article class="mini-card">
+                <h3>内部で保持しているもの</h3>
+                <ul class="doc-list">
+                  <li><strong>通知状態シート</strong>: 初回検知日時、送信済み日時、スナップショットハッシュ。</li>
+                  <li><strong>ドキュメントロック</strong>: 同時更新の競合回避。</li>
+                  <li><strong>名簿キャッシュ</strong>: 読み込み負荷の軽減。</li>
+                </ul>
+              </article>
+            </div>
           </section>
-        </div>
-      </header>
 
-      <section class="section" id="overview">
-        <div class="section-header">
-          <h2>全体像</h2>
-          <p>
-            システムは単純に「時間になったら通知する」だけではなく、
-            タスクを読み取り、状態を照合し、通知対象だけを絞ってから Slack へ送っています。
-          </p>
-        </div>
-        <div class="timeline">
-          <article class="step">
-            <div class="step-number">1</div>
-            <strong>設定を読む</strong>
-            <p>Slack通知先、名簿、通知時刻、各通知タイプの ON/OFF を設定シートから読み込みます。</p>
-          </article>
-          <article class="step">
-            <div class="step-number">2</div>
-            <strong>タスクを走査する</strong>
-            <p>内部シートを除いたすべての対象シートを読み、4〜6行目と担当者行からタスクを組み立てます。</p>
-          </article>
-          <article class="step">
-            <div class="step-number">3</div>
-            <strong>通知条件を判定する</strong>
-            <p>期限との差分と通知状態を照合し、送るべきタスクだけを通知種類ごとに束ねます。</p>
-          </article>
-          <article class="step">
-            <div class="step-number">4</div>
-            <strong>Slackへ送って記録する</strong>
-            <p>通知後は送信済みフラグを更新し、次回の重複通知を防ぎます。</p>
-          </article>
-        </div>
-      </section>
+          <section class="section" id="operations">
+            <div class="section-header">
+              <span class="section-number">Section 05</span>
+              <h2>運用メモ</h2>
+              <p>
+                実運用で特に誤解されやすい点を先にまとめています。
+                通知そのものより、Slack ボタンの挙動とレイアウト前提を把握しておくのが重要です。
+              </p>
+            </div>
 
-      <section class="section two-col" id="scope">
-        <article class="panel">
-          <h3>対象となるシート</h3>
-          <p>
-            以前は「4月」のような月シート名だけを対象にしていましたが、
-            現在はその制限を外しています。空でない名前で、内部シートではないものが対象です。
-          </p>
-          <div class="chip-row">
-            <span class="chip">対象例: 4月</span>
-            <span class="chip">対象例: toH</span>
-            <span class="chip">対象例: 大阪チーム</span>
-            <span class="chip">対象例: 2026年4月</span>
+            <div class="notice-grid">
+              <article class="notice warn">
+                <h3>Slack ボタンの注意</h3>
+                <p>
+                  <strong>お仕事管理シートを開く</strong> と <strong>関連ファイル</strong> は Slack のボタンです。
+                  Slack App 側で <code>Interactivity</code> の <code>Request URL</code> が未設定だと、
+                  「このアプリはインタラクティブな応答を処理する設定になっていません」という警告が出ます。
+                </p>
+              </article>
+
+              <article class="notice good">
+                <h3>実務上の使い分け</h3>
+                <p>
+                  警告を消したいなら Slack App 側で Request URL を設定します。
+                  そこまで不要なら、ボタンではなく通常リンク表示へ戻す運用も可能です。
+                </p>
+              </article>
+            </div>
+
+            <div class="grid-2">
+              <article class="mini-card">
+                <h3>日々の確認ポイント</h3>
+                <ul class="doc-list">
+                  <li>定時通知の時刻が設定どおりか</li>
+                  <li>必要な通知タイプが ON になっているか</li>
+                  <li>タスク表の構造が崩れていないか</li>
+                </ul>
+              </article>
+
+              <article class="mini-card">
+                <h3>補足</h3>
+                <ul class="doc-list">
+                  <li>追加検知はタスク名・期限・関連ファイルURLの編集時に state を更新します。</li>
+                  <li>シート名は自由ですが、表構造は現行前提のままです。</li>
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          <section class="section" id="publish">
+            <div class="section-header">
+              <span class="section-number">Section 06</span>
+              <h2>公開と共有</h2>
+              <p>
+                この説明ページは GitHub Pages で公開できる前提で作っており、
+                Web で読むときも印刷するときも破綻しにくい文書レイアウトに寄せています。
+              </p>
+            </div>
+
+            <div class="grid-2">
+              <article class="mini-card">
+                <h3>公開URL</h3>
+                <p>
+                  <a href="https://einfeld686.github.io/TKF5_Osaka/">https://einfeld686.github.io/TKF5_Osaka/</a>
+                </p>
+                <ul class="doc-list">
+                  <li>ブラウザから直接読めます。</li>
+                  <li>印刷時は背景装飾を落として資料向けに切り替わります。</li>
+                </ul>
+              </article>
+
+              <article class="mini-card">
+                <h3>向いている用途</h3>
+                <ol class="doc-ol">
+                  <li>関係者への URL 共有</li>
+                  <li>運用説明の配布資料化</li>
+                  <li>更新内容の継続的な追記</li>
+                </ol>
+              </article>
+            </div>
+          </section>
+
+          <div class="footnote">
+            作成元:
+            <code>/Users/daichi/TKF5_Osaka/_apps_script_extract</code>
+            の現行実装をもとに整理。
+            このページ自体のファイルは
+            <code>/Users/daichi/TKF5_Osaka/docs/index.html</code>
+            です。
           </div>
-          <div class="chip-row">
-            <span class="chip">対象外: 設定</span>
-            <span class="chip">対象外: テンプレート</span>
-            <span class="chip">対象外: 通知状態</span>
-          </div>
-          <ul class="bullet-list">
-            <li>シート名は自由ですが、通知対象になるには中身の表レイアウトが合っている必要があります。</li>
-            <li>内部シートを除外しているため、運用シートや状態保存シートを誤って通知対象にしません。</li>
-          </ul>
-        </article>
-
-        <article class="panel">
-          <h3>シート内レイアウトの前提</h3>
-          <table class="definition-table">
-            <tr><th>4行目</th><td>タスク名</td></tr>
-            <tr><th>5行目</th><td>期限日</td></tr>
-            <tr><th>6行目</th><td>関連ファイル URL</td></tr>
-            <tr><th>D列</th><td>担当者名</td></tr>
-            <tr><th>E列以降</th><td>タスク列とチェック列</td></tr>
-            <tr><th>7行目以降</th><td>担当者ごとの未完了チェック</td></tr>
-          </table>
-          <p>
-            シート名は自由でも、通知ロジックはこの表構造を前提にしています。
-            名前だけ自由にしても、表の位置が変わると通知できません。
-          </p>
-        </article>
-      </section>
-
-      <section class="section two-col" id="rules">
-        <article class="panel">
-          <h3>通知ルール</h3>
-          <div class="rule-grid">
-            <div class="rule-card">
-              <strong>追加時</strong>
-              <span>初回検知当日は「本日追加」、それ以降は「先日追加」。</span>
-            </div>
-            <div class="rule-card">
-              <strong>5日前</strong>
-              <span>期限まで5日。設定で ON/OFF 可。</span>
-            </div>
-            <div class="rule-card">
-              <strong>3日前</strong>
-              <span>期限まで3日。設定で ON/OFF 可。</span>
-            </div>
-            <div class="rule-card">
-              <strong>1日前</strong>
-              <span>期限まで1日。設定で ON/OFF 可。</span>
-            </div>
-            <div class="rule-card">
-              <strong>当日</strong>
-              <span>期限当日。設定で ON/OFF 可。</span>
-            </div>
-            <div class="rule-card">
-              <strong>超過後</strong>
-              <span>期限超過かつ金曜日のみ。設定で ON/OFF 可。</span>
-            </div>
-          </div>
-          <ul class="rule-list">
-            <li>通知対象になるのは、未完了担当者が1人以上いるタスクだけです。</li>
-            <li>送信済み情報を見て、同じ条件での重複通知を防ぎます。</li>
-            <li>超過後は毎日ではなく、金曜日だけ評価されます。</li>
-          </ul>
-        </article>
-
-        <article class="panel">
-          <h3>現在の設定項目</h3>
-          <table class="definition-table">
-            <tr>
-              <th>必須</th>
-              <td>Slack通知先URL / 名簿スプレッドシートID / 名簿シート名 / 氏名列 / Slack ID列 / 定時通知時刻</td>
-            </tr>
-            <tr>
-              <th>任意</th>
-              <td>追加時 / 5日前 / 3日前 / 1日前 / 当日 / 超過後 の ON/OFF</td>
-            </tr>
-            <tr>
-              <th>時刻形式</th>
-              <td>15分刻みの <code>HH:mm</code></td>
-            </tr>
-          </table>
-          <p>
-            設定シートは運用の起点です。通知を止めたいときは、コードを変えずにまず ON/OFF を見る運用ができます。
-          </p>
-        </article>
-      </section>
-
-      <section class="section two-col" id="message">
-        <article class="panel">
-          <h3>通知メッセージの見え方</h3>
-          <ul class="bullet-list">
-            <li>先頭に <code>:bell: 定時通知</code> が付きます。</li>
-            <li>ヘッダ直下に <strong>お仕事管理シートを開く</strong> ボタンを置いています。</li>
-            <li>通知タイプは <code>:date: 1日前</code> のようにまとまります。</li>
-            <li>各タスクは <code>シート名 | 期限: 3/31(火)</code> 形式で表示します。</li>
-            <li>関連ファイルURLがあれば <strong>関連ファイル</strong> ボタンが付きます。</li>
-          </ul>
-          <p>
-            つまり受け手は、通知種別、対象タスク、期限、未完了人数、担当者、関連ファイルまでを Slack だけで把握できます。
-          </p>
-        </article>
-
-        <article class="panel">
-          <h3>内部で保持しているもの</h3>
-          <ul class="bullet-list">
-            <li><strong>通知状態シート</strong>: 初回検知日時、送信済み日時、スナップショットハッシュを保持します。</li>
-            <li><strong>ドキュメントロック</strong>: state更新や送信済み反映の競合を防ぎます。</li>
-            <li><strong>名簿キャッシュ</strong>: 名簿読み込みの負荷を下げるため一時キャッシュします。</li>
-          </ul>
-          <p>
-            これらがあることで、単純な都度送信ではなく、実運用向けの安定した通知になっています。
-          </p>
-        </article>
-      </section>
-
-      <section class="section two-col" id="operations">
-        <article class="note warn">
-          <h3>Slack ボタンの注意</h3>
-          <p>
-            <strong>お仕事管理シートを開く</strong> と <strong>関連ファイル</strong> は Slack のボタンです。
-            Slack App の <code>Interactivity</code> に <code>Request URL</code> が設定されていない場合、
-            「このアプリはインタラクティブな応答を処理する設定になっていません」という警告が出ます。
-          </p>
-          <ul class="bullet-list">
-            <li>警告を消すには Slack App 側で Request URL を設定する必要があります。</li>
-            <li>警告を避けたいだけなら、ボタンを通常リンク表示に戻す方法もあります。</li>
-          </ul>
-        </article>
-
-        <article class="panel">
-          <h3>運用メモ</h3>
-          <ul class="bullet-list">
-            <li>「即時通知」は、その時点の通知候補を確認用に送るための機能です。</li>
-            <li>追加検知は、タスク名・期限・関連ファイルURLの編集で state を更新します。</li>
-            <li>超過後通知は金曜日だけ評価されるため、毎日動いていても毎日送るわけではありません。</li>
-            <li>シート名は自由でも、表構造は現行レイアウト前提です。</li>
-          </ul>
-        </article>
-      </section>
-
-      <section class="section" id="publish">
-        <div class="section-header">
-          <h2>この説明HTMLを誰でも見られるようにするには</h2>
-          <p>
-            このファイルは <code>docs/index.html</code> に置いてあるため、GitHub Pages にそのまま載せやすい構成です。
-            このリポジトリで Pages を有効化すれば、ブラウザから直接読める公開ページにできます。
-          </p>
         </div>
-        <div class="two-col">
-          <article class="note good">
-            <h3>おすすめの公開方法</h3>
-            <ol class="ordered-list">
-              <li>GitHub のリポジトリ設定で <code>Pages</code> を開く</li>
-              <li>公開元に <code>main</code> ブランチの <code>/docs</code> を指定する</li>
-              <li>表示された公開 URL を関係者へ共有する</li>
-            </ol>
-            <p>この方法なら、更新したHTMLを push するだけで説明ページを保守できます。</p>
-          </article>
-
-          <article class="panel">
-            <h3>向いているケース</h3>
-            <ul class="bullet-list">
-              <li>社内外の関係者に URL 1本で共有したい</li>
-              <li>HTMLを継続的に更新したい</li>
-              <li>Google スライドより詳細なテキスト説明を置きたい</li>
-            </ul>
-          </article>
-        </div>
-      </section>
-
-      <p class="source">
-        作成元: <code>/Users/daichi/TKF5_Osaka/_apps_script_extract</code> の現行実装をもとに整理。
-        配置先: <code>/Users/daichi/TKF5_Osaka/docs/index.html</code>
-      </p>
+      </div>
     </main>
   </body>
 </html>
