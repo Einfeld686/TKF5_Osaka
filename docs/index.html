@@ -746,43 +746,43 @@
       <header class="site-header" id="top">
         <div class="header-grid">
           <div>
-            <span class="eyebrow">Public Explainer</span>
+            <span class="eyebrow">使い方ガイド</span>
             <h1>お仕事通知システム概要</h1>
             <p class="lead">
-              Google スプレッドシートで管理しているタスクを、期限が近づくと Slack に自動通知する仕組みです。
-              設定済みのスクリプトを導入するだけで、チームの見落とし防止に役立ちます。
+              このページでは、通知がどのように届くか、シートをどう書けばよいか、
+              困ったときに何を確認すればよいかをまとめています。
             </p>
 
             <div class="meta-row">
               <span class="meta-pill">更新日: 2026-03-30</span>
-              <span class="meta-pill">公開URL: GitHub Pages</span>
+              <span class="meta-pill">対象: 利用者向け</span>
               <span class="meta-pill">配布形式: Web / Print</span>
             </div>
 
             <div class="summary-grid">
               <article class="summary-card">
-                <strong>対象</strong>
-                <p>Google スプレッドシートで期限管理しているチーム向けの通知仕組みです。</p>
+                <strong>何ができるか</strong>
+                <p>期限が近いタスクや、まだ終わっていないタスクを Slack でまとめて確認できます。</p>
               </article>
               <article class="summary-card">
-                <strong>通知先</strong>
-                <p>Slack に Webhook 経由で投稿し、タスクの見落としを減らします。</p>
+                <strong>準備するもの</strong>
+                <p>タスク名、期限、担当者、必要なら関連ファイル URL をシートに入れて使います。</p>
               </article>
               <article class="summary-card">
-                <strong>特徴</strong>
-                <p>〇日前、当日、超過後までを条件ごとに整理して通知します。</p>
+                <strong>先に見るべき点</strong>
+                <p>「シートの書き方」と「困ったときの確認」を先に読むと運用しやすくなります。</p>
               </article>
             </div>
           </div>
 
           <aside class="facts-panel" aria-label="最初に押さえるべき要点">
-            <h2>最初に見る要点</h2>
-            <p>読む前に押さえると理解しやすい事実を右側にまとめています。</p>
+            <h2>最初に知っておくこと</h2>
+            <p>使い始める前に押さえておくと迷いにくい要点です。</p>
 
             <dl class="fact-list">
               <div class="fact-item">
                 <dt>対象シート</dt>
-                <dd>内部シート以外なら、月名でなくても通知対象にできます。</dd>
+                <dd>月名でなくても使えますが、<code>設定</code> などの内部シートは対象外です。</dd>
               </div>
               <div class="fact-item">
                 <dt>通知種類</dt>
@@ -794,7 +794,7 @@
               </div>
               <div class="fact-item">
                 <dt>Slack ボタン</dt>
-                <dd>Interactivity の Request URL 未設定だと警告が出ます。</dd>
+                <dd>Slack 側の設定が足りないと、ボタンを押したときに警告が出ることがあります。</dd>
               </div>
             </dl>
           </aside>
@@ -806,12 +806,12 @@
           <section class="side-card">
             <h3>目次</h3>
             <nav class="toc">
-              <a href="#overview">1. 仕組みの概要</a>
-              <a href="#sheet">2. 対象シートの前提</a>
-              <a href="#rules">3. 通知ルール</a>
-              <a href="#slack">4. Slackでの見え方</a>
-              <a href="#ops">5. 運用上の注意</a>
-              <a href="#share">6. 公開URLと使い道</a>
+              <a href="#overview">1. できること</a>
+              <a href="#sheet">2. シートの書き方</a>
+              <a href="#rules">3. 通知の種類</a>
+              <a href="#slack">4. 実際の通知</a>
+              <a href="#ops">5. 困ったときの確認</a>
+              <a href="#share">6. このページの共有</a>
             </nav>
           </section>
 
@@ -828,50 +828,50 @@
               </div>
               <div class="quick-item">
                 <strong>公開ページ</strong>
-                <span><a href="https://einfeld686.github.io/TKF5_Osaka/">GitHub Pages で公開中</a></span>
+                <span><a href="https://einfeld686.github.io/TKF5_Osaka/">この URL をそのまま共有できます</a></span>
               </div>
             </div>
           </section>
 
           <section class="side-card">
             <h3>読む順の目安</h3>
-            <p>初めてなら「通知ルール」→「運用上の注意」→「Slackでの見え方」の順で見ると全体をつかみやすいです。</p>
+            <p>初めてなら「シートの書き方」→「通知の種類」→「困ったときの確認」の順で読むと理解しやすいです。</p>
           </section>
         </aside>
 
         <div class="main">
           <section class="section-card" id="overview">
             <div class="section-header">
-              <span class="section-kicker">Section 01</span>
-              <h2>仕組みの概要</h2>
-              <p>スプレッドシートのタスクを読み取り、通知条件を判定し、Slack へ送り、送信状態を記録する流れで動きます。</p>
+              <span class="section-kicker">Guide 01</span>
+              <h2>この仕組みでできること</h2>
+              <p>この通知は、期限が近いタスクや未完了タスクを Slack で見逃しにくくするためのものです。使う人は、シートにタスクを書いておくだけで通知を受け取れます。</p>
             </div>
 
             <div class="subgrid">
               <article class="info-card">
-                <h3>1. 設定を読む</h3>
-                <p>Slack 通知先、名簿、通知時刻、各通知タイプの ON/OFF を設定シートから読み込みます。</p>
+                <h3>1. タスクを一覧で見られる</h3>
+                <p>担当者ごとの未完了タスクを、期限つきでまとめて確認できます。</p>
               </article>
               <article class="info-card">
-                <h3>2. タスクを走査する</h3>
-                <p>内部シートを除いたシートを読み、4〜6行目と担当者行からタスク情報を組み立てます。</p>
+                <h3>2. 期限に応じて知らせてくれる</h3>
+                <p>5日前、3日前、1日前、当日、超過後など、タイミングごとに通知されます。</p>
               </article>
               <article class="info-card">
-                <h3>3. 条件を判定する</h3>
-                <p>期限との差分と送信済み情報を照合し、送るべき通知種類を決めます。</p>
+                <h3>3. 担当者をまとめて確認できる</h3>
+                <p>誰がまだ終わっていないかを通知の中で一覧できます。</p>
               </article>
               <article class="info-card">
-                <h3>4. Slackへ送る</h3>
-                <p>通知後に送信済みフラグを更新し、同じ条件での重複送信を抑えます。</p>
+                <h3>4. 関連資料にも戻りやすい</h3>
+                <p>関連ファイル URL を入れておくと、通知からそのまま開けます。</p>
               </article>
             </div>
           </section>
 
           <section class="section-card" id="sheet">
             <div class="section-header">
-              <span class="section-kicker">Section 02</span>
-              <h2>対象シートの前提</h2>
-              <p>現在はシート名の月固定ルールを外しているため、通知対象は「内部シートではない任意シート」です。ただし表の構造は現在の前提に依存します。</p>
+              <span class="section-kicker">Guide 02</span>
+              <h2>シートの書き方</h2>
+              <p>通知を正しく受け取るには、対象シートの名前と表の置き方に最低限のルールがあります。ここだけ守れば、あとは普段どおりシートを更新して使えます。</p>
             </div>
 
             <div class="subgrid">
@@ -904,7 +904,7 @@
 
             <div class="subgrid" style="margin-top: 16px;">
               <article class="info-card">
-                <h3>シート内レイアウト</h3>
+                <h3>入力する場所</h3>
                 <table class="definition-table">
                   <tr><th>4行目</th><td>タスク名</td></tr>
                   <tr><th>5行目</th><td>期限日</td></tr>
@@ -915,11 +915,11 @@
               </article>
 
               <article class="info-card">
-                <h3>前提として残る制約</h3>
+                <h3>書くときの注意</h3>
                 <ul class="doc-list">
-                  <li>シート名の自由度は上がっていますが、表の位置関係はまだ固定です。</li>
+                  <li>シート名は自由ですが、表の位置関係は今のルールに合わせる必要があります。</li>
                   <li>表構造がずれると通知対象として正しく読めません。</li>
-                  <li>通知文に出るシート名は、実際のシート名がそのまま使われます。</li>
+                  <li>通知文には、実際のシート名がそのまま表示されます。</li>
                 </ul>
               </article>
             </div>
@@ -927,9 +927,9 @@
 
           <section class="section-card" id="rules">
             <div class="section-header">
-              <span class="section-kicker">Section 03</span>
-              <h2>通知ルール</h2>
-              <p>通知対象になるのは、未完了担当者が 1 人以上いるタスクだけです。そのうえで、期限との差分と送信履歴を見て通知種類を決めています。</p>
+              <span class="section-kicker">Guide 03</span>
+              <h2>通知の種類</h2>
+              <p>通知対象になるのは、未完了担当者が 1 人以上いるタスクです。期限との差分に応じて、次の種類の通知が届きます。</p>
             </div>
 
             <div class="rule-grid">
@@ -961,11 +961,11 @@
 
             <div class="subgrid" style="margin-top: 16px;">
               <article class="info-card">
-                <h3>設定項目</h3>
+                <h3>使い始める前に決めること</h3>
                 <table class="definition-table">
                   <tr>
                     <th>必須</th>
-                    <td>Slack通知先URL / 名簿スプレッドシートID / 名簿シート名 / 氏名列 / Slack ID列 / 定時通知時刻</td>
+                    <td>Slack の通知先 / 名簿の参照先 / 定時通知時刻</td>
                   </tr>
                   <tr>
                     <th>任意</th>
@@ -979,9 +979,9 @@
               </article>
 
               <article class="info-card">
-                <h3>見ておくべき挙動</h3>
+                <h3>知っておきたい動き</h3>
                 <ul class="doc-list">
-                  <li>送信済み情報を見て重複通知を抑えます。</li>
+                  <li>同じ条件で何度も同じ通知が飛ばないようになっています。</li>
                   <li>超過後は毎日ではなく、金曜日だけ判定します。</li>
                   <li>即時通知は、今の状態で何が対象か確認したいときに使えます。</li>
                 </ul>
@@ -991,8 +991,8 @@
 
           <section class="section-card" id="slack">
             <div class="section-header">
-              <span class="section-kicker">Section 04</span>
-              <h2>Slackでの見え方</h2>
+              <span class="section-kicker">Guide 04</span>
+              <h2>実際の通知</h2>
               <p>受け手は Slack 上で、通知種別、対象タスク、期限、未完了人数、担当者、関連ファイルまでをまとめて把握できます。</p>
             </div>
 
@@ -1027,20 +1027,20 @@
 
             <div class="subgrid" style="margin-top: 16px;">
               <article class="info-card">
-                <h3>表示上の特徴</h3>
+                <h3>通知でわかること</h3>
                 <ul class="doc-list">
                   <li>通知種別ごとにタスクがまとまります。</li>
                   <li>各タスクは <code>シート名 | 期限</code> の形で見えます。</li>
-                  <li>関連ファイル URL がある場合は別ボタンが付きます。</li>
+                  <li>未完了人数と担当者をその場で確認できます。</li>
                 </ul>
               </article>
 
               <article class="info-card">
-                <h3>内部で保持しているもの</h3>
+                <h3>ボタンの使い方</h3>
                 <ul class="doc-list">
-                  <li><strong>通知状態シート</strong>: 初回検知日時、送信済み日時、スナップショットハッシュ。</li>
-                  <li><strong>ドキュメントロック</strong>: 同時更新の競合回避。</li>
-                  <li><strong>名簿キャッシュ</strong>: 読み込み負荷の軽減。</li>
+                  <li><strong>お仕事管理シートを開く</strong>: 元の管理シートに戻れます。</li>
+                  <li><strong>関連ファイル</strong>: タスクにひもづく資料やファイルを開けます。</li>
+                  <li>関連ファイル URL が入っていないタスクには、このボタンは出ません。</li>
                 </ul>
               </article>
             </div>
@@ -1048,9 +1048,9 @@
 
           <section class="section-card" id="ops">
             <div class="section-header">
-              <span class="section-kicker">Section 05</span>
-              <h2>運用上の注意</h2>
-              <p>実運用で特に誤解されやすい点を先にまとめています。通知そのものより、Slack ボタンの挙動とレイアウト前提を把握しておくのが重要です。</p>
+              <span class="section-kicker">Guide 05</span>
+              <h2>困ったときの確認</h2>
+              <p>通知が期待どおりに届かないときは、Slack 側の設定、通知時刻、シートのレイアウトの 3 点を先に見ると原因を絞りやすくなります。</p>
             </div>
 
             <div class="notice-grid">
@@ -1058,23 +1058,23 @@
                 <h3>Slack ボタンの注意</h3>
                 <p>
                   <strong>お仕事管理シートを開く</strong> と <strong>関連ファイル</strong> は Slack のボタンです。
-                  Slack App 側で <code>Interactivity</code> の <code>Request URL</code> が未設定だと、
+                  Slack 側でボタン用の設定が不足していると、
                   「このアプリはインタラクティブな応答を処理する設定になっていません」という警告が出ます。
                 </p>
               </article>
 
               <article class="notice-card success">
-                <h3>実務上の使い分け</h3>
+                <h3>見直しの方向</h3>
                 <p>
-                  警告を消したいなら Slack App 側で Request URL を設定します。
-                  そこまで不要なら、ボタンではなく通常リンク表示へ戻す運用も可能です。
+                  警告を消したいなら Slack 管理者にボタン用の設定を確認してください。
+                  そこまで不要なら、ボタンではなく通常リンク表示にする方法もあります。
                 </p>
               </article>
             </div>
 
             <div class="subgrid" style="margin-top: 16px;">
               <article class="info-card">
-                <h3>日々の確認ポイント</h3>
+                <h3>まず確認すること</h3>
                 <ul class="doc-list">
                   <li>定時通知の時刻が設定どおりか</li>
                   <li>必要な通知タイプが ON になっているか</li>
@@ -1083,10 +1083,11 @@
               </article>
 
               <article class="info-card">
-                <h3>補足</h3>
+                <h3>よくある見直しポイント</h3>
                 <ul class="doc-list">
-                  <li>追加検知はタスク名・期限・関連ファイル URL の編集時に state を更新します。</li>
-                  <li>シート名は自由ですが、表構造は現行前提のままです。</li>
+                  <li>タスク名、期限、担当者の位置がずれていないか</li>
+                  <li>通知したいシート名を誤って内部シート名にしていないか</li>
+                  <li>関連ファイル URL が必要なタスクにだけ入っているか</li>
                 </ul>
               </article>
             </div>
@@ -1094,14 +1095,14 @@
 
           <section class="section-card" id="share">
             <div class="section-header">
-              <span class="section-kicker">Section 06</span>
-              <h2>公開URLと使い道</h2>
-              <p>この説明ページは GitHub Pages で公開できる前提で作っており、Web で読んでも印刷して配っても破綻しにくい構成にしています。</p>
+              <span class="section-kicker">Guide 06</span>
+              <h2>このページの共有</h2>
+              <p>このページは、通知の使い方を説明したい相手へそのまま渡せる案内ページです。URL 共有にも印刷配布にも使えます。</p>
             </div>
 
             <div class="subgrid">
               <article class="info-card">
-                <h3>公開URL</h3>
+                <h3>共有用 URL</h3>
                 <p><a href="https://einfeld686.github.io/TKF5_Osaka/">https://einfeld686.github.io/TKF5_Osaka/</a></p>
                 <ul class="doc-list">
                   <li>ブラウザから直接読めます。</li>
@@ -1110,19 +1111,18 @@
               </article>
 
               <article class="info-card">
-                <h3>向いている用途</h3>
+                <h3>使いどころ</h3>
                 <ol class="doc-ol">
-                  <li>関係者への URL 共有</li>
-                  <li>運用説明の配布資料化</li>
-                  <li>更新内容の継続的な追記</li>
+                  <li>新しく使う人への案内</li>
+                  <li>チーム内の運用説明</li>
+                  <li>印刷して配る簡易マニュアル</li>
                 </ol>
               </article>
             </div>
           </section>
 
           <div class="footer-note">
-            作成元: <code>/Users/daichi/TKF5_Osaka/_apps_script_extract</code> の現行実装をもとに整理。
-            このページ自体のファイルは <code>/Users/daichi/TKF5_Osaka/docs/index.html</code> です。
+            このページは、お仕事通知システムの使い方を共有するための説明ページです。
           </div>
         </div>
       </div>
