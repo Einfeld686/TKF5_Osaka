@@ -1,4 +1,5 @@
 function scanTaskSheets_(settings, memberMap) {
+  const profile = createPerformanceTracker_('月シート走査');
   const spreadsheet = getActiveSpreadsheet_();
   const sheets = spreadsheet.getSheets().filter(function(sheet) {
     return isTaskSourceSheetName_(sheet.getName());
@@ -6,14 +7,25 @@ function scanTaskSheets_(settings, memberMap) {
   const tasks = [];
 
   sheets.forEach(function(sheet) {
-    tasks.push.apply(tasks, scanTasksFromSheet_(sheet, settings, memberMap));
+    const sheetStartedAt = Date.now();
+    const scannedTasks = scanTasksFromSheet_(sheet, settings, memberMap);
+    Logger.log(
+      '[perf] 月シート走査 | sheet=' + sheet.getName() +
+      ' | tasks=' + scannedTasks.length +
+      ' | ms=' + (Date.now() - sheetStartedAt) + 'ms'
+    );
+    tasks.push.apply(tasks, scannedTasks);
   });
 
+  finishPerformanceTracker_(profile, {
+    sheets: sheets.length,
+    tasks: tasks.length
+  });
   return tasks;
 }
 
 function scanTasksFromSheet_(sheet, settings, memberMap) {
-  const scanContext = buildTaskScanContext_(sheet, settings);
+  const scanContext = buildTaskScanContext_(sheet, settings, memberMap);
   if (!scanContext) return [];
   const tasks = [];
 
@@ -33,16 +45,17 @@ function getTaskSnapshotForColumn_(sheet, settings, memberMap, taskCol) {
   const staffCount = lastRow - settings.staffStartRow + 1;
   const checkboxCol = settings.checkboxStartColumn + (taskCol - settings.taskStartColumn);
   const staffNames = sheet.getRange(settings.staffStartRow, settings.taskStaffNameColumn, staffCount, 1).getDisplayValues();
+  const staffEntries = buildStaffEntries_(staffNames, memberMap);
   const checkboxValues = sheet.getRange(settings.staffStartRow, checkboxCol, staffCount, 1).getValues();
   const assignees = [];
 
   for (let rowIndex = 0; rowIndex < staffCount; rowIndex++) {
-    const staffName = normalizeText_(staffNames[rowIndex][0]);
-    if (!staffName || isSpreadsheetErrorText_(staffName)) continue;
+    const staffEntry = staffEntries[rowIndex];
+    if (!staffEntry.isTarget) continue;
     if (checkboxValues[rowIndex][0] === true) continue;
     assignees.push({
-      name: staffName,
-      mention: resolveMentionLabel_(staffName, memberMap)
+      name: staffEntry.name,
+      mention: staffEntry.mention
     });
   }
 
@@ -101,7 +114,7 @@ function buildTaskSnapshotFromGrid_(sheetName, rawValues, displayValues, setting
   return buildTaskSnapshotRecord_(sheetName, taskCol, checkboxCol, taskName, deadlineValue, deadlineYmd, fileUrl, assignees);
 }
 
-function buildTaskScanContext_(sheet, settings) {
+function buildTaskScanContext_(sheet, settings, memberMap) {
   const lastRow = sheet.getLastRow();
   const lastColumn = sheet.getLastColumn();
   if (lastRow < settings.staffStartRow || lastColumn < settings.taskStartColumn) return null;
@@ -121,20 +134,16 @@ function buildTaskScanContext_(sheet, settings) {
   const headerDisplayValues = sheet.getRange(settings.taskNameRow, settings.taskStartColumn, headerRowCount, taskColumnCount).getDisplayValues();
   const staffCount = lastRow - settings.staffStartRow + 1;
   const staffNames = sheet.getRange(settings.staffStartRow, settings.taskStaffNameColumn, staffCount, 1).getDisplayValues();
-  const firstTaskCol = activeTaskColumns[0];
-  const lastTaskCol = activeTaskColumns[activeTaskColumns.length - 1];
-  const checkboxRangeStartCol = settings.checkboxStartColumn + (firstTaskCol - settings.taskStartColumn);
-  const checkboxRangeWidth = lastTaskCol - firstTaskCol + 1;
-  const checkboxValues = sheet.getRange(settings.staffStartRow, checkboxRangeStartCol, staffCount, checkboxRangeWidth).getValues();
+  const staffEntries = buildStaffEntries_(staffNames, memberMap);
+  const checkboxSegments = buildCheckboxSegments_(sheet, settings, activeTaskColumns, staffCount);
 
   return {
     sheetName: sheet.getName(),
     activeTaskColumns: activeTaskColumns,
     headerRawValues: headerRawValues,
     headerDisplayValues: headerDisplayValues,
-    staffNames: staffNames,
-    checkboxValues: checkboxValues,
-    checkboxRangeStartCol: checkboxRangeStartCol
+    staffEntries: staffEntries,
+    checkboxSegments: checkboxSegments
   };
 }
 
@@ -147,22 +156,23 @@ function buildTaskSnapshotFromScanContext_(scanContext, settings, memberMap, tas
   if (!taskName || !isValidDateObject_(deadlineValue)) return null;
 
   const checkboxCol = settings.checkboxStartColumn + (taskCol - settings.taskStartColumn);
-  const checkboxIndex = checkboxCol - scanContext.checkboxRangeStartCol;
-  if (checkboxIndex < 0 || !scanContext.checkboxValues.length || checkboxIndex >= scanContext.checkboxValues[0].length) {
+  const checkboxSegment = findCheckboxSegmentForColumn_(scanContext.checkboxSegments, taskCol);
+  if (!checkboxSegment) {
     return null;
   }
+  const checkboxIndex = checkboxCol - checkboxSegment.checkboxStartCol;
 
   const fileUrl = normalizeText_(scanContext.headerDisplayValues[fileUrlRowIndex][headerIndex]);
   const deadlineYmd = formatYmd_(deadlineValue);
   const assignees = [];
 
-  for (let rowIndex = 0; rowIndex < scanContext.staffNames.length; rowIndex++) {
-    const staffName = normalizeText_(scanContext.staffNames[rowIndex][0]);
-    if (!staffName || isSpreadsheetErrorText_(staffName)) continue;
-    if (scanContext.checkboxValues[rowIndex][checkboxIndex] === true) continue;
+  for (let rowIndex = 0; rowIndex < scanContext.staffEntries.length; rowIndex++) {
+    const staffEntry = scanContext.staffEntries[rowIndex];
+    if (!staffEntry.isTarget) continue;
+    if (checkboxSegment.checkboxValues[rowIndex][checkboxIndex] === true) continue;
     assignees.push({
-      name: staffName,
-      mention: resolveMentionLabel_(staffName, memberMap)
+      name: staffEntry.name,
+      mention: staffEntry.mention
     });
   }
 
@@ -212,4 +222,67 @@ function buildTaskSnapshotRecord_(sheetName, taskCol, checkboxCol, taskName, dea
     incompleteAssignees: assignees,
     snapshotHash: buildSnapshotHash_(sheetName, taskCol, taskName, deadlineYmd, fileUrl)
   };
+}
+
+function buildStaffEntries_(staffNames, memberMap) {
+  return staffNames.map(function(row) {
+    const name = normalizeText_(row[0]);
+    if (!name || isSpreadsheetErrorText_(name)) {
+      return {
+        name: '',
+        mention: '',
+        normalizedName: '',
+        isTarget: false
+      };
+    }
+    return {
+      name: name,
+      mention: resolveMentionLabel_(name, memberMap),
+      normalizedName: normalizePersonName_(name),
+      isTarget: true
+    };
+  });
+}
+
+function buildCheckboxSegments_(sheet, settings, activeTaskColumns, staffCount) {
+  return buildContiguousColumnSegments_(activeTaskColumns).map(function(segment) {
+    const checkboxStartCol = settings.checkboxStartColumn + (segment.startCol - settings.taskStartColumn);
+    const checkboxWidth = segment.endCol - segment.startCol + 1;
+    return {
+      taskStartCol: segment.startCol,
+      taskEndCol: segment.endCol,
+      checkboxStartCol: checkboxStartCol,
+      checkboxValues: sheet.getRange(settings.staffStartRow, checkboxStartCol, staffCount, checkboxWidth).getValues()
+    };
+  });
+}
+
+function buildContiguousColumnSegments_(columns) {
+  if (!columns.length) return [];
+  const sorted = columns.slice().sort(function(left, right) {
+    return left - right;
+  });
+  const segments = [];
+  let current = { startCol: sorted[0], endCol: sorted[0] };
+  for (let index = 1; index < sorted.length; index++) {
+    const column = sorted[index];
+    if (column === current.endCol + 1) {
+      current.endCol = column;
+      continue;
+    }
+    segments.push(current);
+    current = { startCol: column, endCol: column };
+  }
+  segments.push(current);
+  return segments;
+}
+
+function findCheckboxSegmentForColumn_(segments, taskCol) {
+  for (let index = 0; index < segments.length; index++) {
+    const segment = segments[index];
+    if (taskCol >= segment.taskStartCol && taskCol <= segment.taskEndCol) {
+      return segment;
+    }
+  }
+  return null;
 }

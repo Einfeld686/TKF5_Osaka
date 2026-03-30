@@ -178,3 +178,84 @@ function showInfoAlert_(title, message) {
 function toast_(message, title) {
   getActiveSpreadsheet_().toast(message, title || APP_CONFIG.MENU_NAME, 5);
 }
+
+function createPerformanceTracker_(label) {
+  const startedAt = Date.now();
+  return {
+    label: label,
+    startedAt: startedAt,
+    lastAt: startedAt
+  };
+}
+
+function logPerformanceStep_(tracker, step, meta) {
+  if (!tracker) return;
+  const now = Date.now();
+  const deltaMs = now - tracker.lastAt;
+  const totalMs = now - tracker.startedAt;
+  Logger.log(
+    '[perf] ' + tracker.label +
+    ' | ' + step +
+    ' | +' + deltaMs + 'ms' +
+    ' | total=' + totalMs + 'ms' +
+    formatPerformanceMeta_(meta)
+  );
+  tracker.lastAt = now;
+}
+
+function finishPerformanceTracker_(tracker, meta) {
+  if (!tracker) return 0;
+  const now = Date.now();
+  const totalMs = now - tracker.startedAt;
+  Logger.log(
+    '[perf] ' + tracker.label +
+    ' | finished' +
+    ' | total=' + totalMs + 'ms' +
+    formatPerformanceMeta_(meta)
+  );
+  tracker.lastAt = now;
+  return totalMs;
+}
+
+function formatPerformanceMeta_(meta) {
+  if (!meta) return '';
+  const parts = Object.keys(meta).filter(function(key) {
+    return meta[key] != null && meta[key] !== '';
+  }).map(function(key) {
+    return key + '=' + meta[key];
+  });
+  return parts.length ? ' | ' + parts.join(' ') : '';
+}
+
+function withDocumentLock_(label, callback) {
+  if (typeof LockService === 'undefined' || !LockService || typeof LockService.getDocumentLock !== 'function') {
+    return callback();
+  }
+
+  let lock = null;
+  const waitStartedAt = Date.now();
+  let acquiredAt = 0;
+  try {
+    lock = LockService.getDocumentLock();
+    if (!lock || typeof lock.tryLock !== 'function' || !lock.tryLock(APP_CONFIG.LOCK_TIMEOUT_MS)) {
+      Logger.log((label || '処理') + ' のロック取得に失敗しました。');
+      return null;
+    }
+    acquiredAt = Date.now();
+    Logger.log('[perf] ' + (label || '処理') + ' | lock-acquired | wait=' + (acquiredAt - waitStartedAt) + 'ms');
+  } catch (error) {
+    Logger.log((label || '処理') + ' のロック取得エラー: ' + error.message);
+    return null;
+  }
+
+  try {
+    return callback();
+  } finally {
+    try {
+      if (lock && typeof lock.releaseLock === 'function') {
+        lock.releaseLock();
+        Logger.log('[perf] ' + (label || '処理') + ' | lock-released | held=' + (Date.now() - acquiredAt) + 'ms');
+      }
+    } catch (_error) {}
+  }
+}

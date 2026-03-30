@@ -16,11 +16,45 @@ function validateSettings() {
 }
 
 function getSettingsOrThrow_() {
-  const result = validateSettingsInternal_();
+  const result = readExecutionSettingsResult_();
   if (!result.isValid) {
     throw new Error(result.errors.join(' / '));
   }
   return result.settings;
+}
+
+function readExecutionSettingsResult_() {
+  let sheet = null;
+  try {
+    sheet = getSettingsSheetOrThrow_();
+  } catch (error) {
+    return {
+      isValid: false,
+      errors: [error.message],
+      settings: null
+    };
+  }
+
+  const rawSettings = readRawSettings_(sheet);
+  const settings = materializeSettings_(rawSettings);
+  const errors = [];
+
+  SETTINGS_DEFINITIONS.forEach(function(definition) {
+    if (!definition.required || definition.inputType === 'TOGGLE') return;
+    if (normalizeText_(rawSettings[definition.key]) === '') {
+      errors.push(definition.label + ' が未入力です。');
+    }
+  });
+
+  if (!settings.scheduledTimeParts) {
+    errors.push('定時通知時刻 の値が不正です。');
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors: errors,
+    settings: settings
+  };
 }
 
 function validateSettingsInternal_() {
@@ -233,7 +267,8 @@ function materializeSettings_(rawSettings) {
     notifyOnDay5: parseToggleValue_(rawSettings.notifyOnDay5),
     notifyOnDay3: parseToggleValue_(rawSettings.notifyOnDay3),
     notifyOnDay1: parseToggleValue_(rawSettings.notifyOnDay1),
-    notifyOnSameDay: parseToggleValue_(rawSettings.notifyOnSameDay)
+    notifyOnSameDay: parseToggleValue_(rawSettings.notifyOnSameDay),
+    notifyOnOverdue: parseToggleValue_(rawSettings.notifyOnOverdue)
   };
 }
 

@@ -6,6 +6,7 @@ const APP_CONFIG = {
   SETTINGS_INIT_REQUIRED_MESSAGE: '設定シートが見つかりません。通知設定 > 設定シートを初期化 を実行してください。',
   TEMPLATE_SHEET_NAME: 'テンプレート',
   STATE_SHEET_NAME: '通知状態',
+  STATE_ROW_INDEX_PROPERTY_KEY: 'state-row-index',
   TASK_STAFF_NAME_COLUMN: 4,
   TASK_START_COLUMN: 5,
   CHECKBOX_START_COLUMN: 5,
@@ -15,6 +16,7 @@ const APP_CONFIG = {
   STAFF_START_ROW: 7,
   SLACK_MAX_BLOCKS_PER_MESSAGE: 45,
   SLACK_BATCH_INTERVAL_MS: 1100,
+  LOCK_TIMEOUT_MS: 5000,
   MEMBER_CACHE_TTL_SECONDS: 600,
   MEMBER_CACHE_MAX_BYTES: 90 * 1024,
   DEFAULT_MEMBER_SHEET_ID: '1uNGzW1KKoEu8WznIHTS9j3m6DQonMv_mDIz3tNT7yhY',
@@ -146,6 +148,13 @@ const SETTINGS_DEFINITIONS = [
   {
     key: 'notifyOnSameDay',
     label: NOTIFY_TYPES.SAME_DAY,
+    inputType: 'TOGGLE',
+    defaultValue: 'ON',
+    required: false
+  },
+  {
+    key: 'notifyOnOverdue',
+    label: NOTIFY_TYPES.OVERDUE,
     inputType: 'TOGGLE',
     defaultValue: 'ON',
     required: false

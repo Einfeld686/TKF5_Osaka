@@ -21,6 +21,7 @@ const context = {
   Logger: { log() {} },
   UrlFetchApp: { fetch() { return { getResponseCode: () => 200, getContentText: () => 'ok' }; } },
   __scriptCacheStore: new Map(),
+  __documentPropertyStore: new Map(),
   CacheService: {
     getScriptCache() {
       return {
@@ -33,7 +34,40 @@ const context = {
       };
     }
   },
+  PropertiesService: {
+    getDocumentProperties() {
+      return {
+        getProperty(key) {
+          return context.__documentPropertyStore.has(key) ? context.__documentPropertyStore.get(key) : null;
+        },
+        setProperty(key, value) {
+          context.__documentPropertyStore.set(key, String(value));
+        }
+      };
+    }
+  },
+  __lockEvents: [],
+  LockService: {
+    getDocumentLock() {
+      return {
+        tryLock(timeoutMs) {
+          context.__lockEvents.push({ type: 'try', timeoutMs });
+          return true;
+        },
+        releaseLock() {
+          context.__lockEvents.push({ type: 'release' });
+        }
+      };
+    }
+  },
   SpreadsheetApp: {
+    getActiveSpreadsheet() {
+      return {
+        getUrl() {
+          return 'https://docs.google.com/spreadsheets/d/mock-sheet/edit';
+        }
+      };
+    },
     getUi() {
       return {
         alert() {},
@@ -126,7 +160,8 @@ const fixedLayoutSettings = context.materializeSettings_({
   notifyOnDay5: 'OFF',
   notifyOnDay3: 'ON',
   notifyOnDay1: 'ON',
-  notifyOnSameDay: 'ON'
+  notifyOnSameDay: 'ON',
+  notifyOnOverdue: 'ON'
 });
 assert(fixedLayoutSettings.memberSpreadsheetId === 'spreadsheet-id', 'member spreadsheet should be normalized to id');
 assert(fixedLayoutSettings.taskStartColumn === 5, 'taskStartColumn should be fixed');
@@ -137,6 +172,7 @@ assert(fixedLayoutSettings.fileUrlRow === 6, 'fileUrlRow should be fixed');
 assert(fixedLayoutSettings.staffStartRow === 7, 'staffStartRow should be fixed');
 assert(fixedLayoutSettings.notifyOnAdded === true, 'notifyOnAdded should parse from ON');
 assert(fixedLayoutSettings.notifyOnDay5 === false, 'notifyOnDay5 should parse from OFF');
+assert(fixedLayoutSettings.notifyOnOverdue === true, 'notifyOnOverdue should parse from ON');
 
 context.SpreadsheetApp.openById = () => { throw new Error('access denied'); };
 const fallbackMemberMap = context.loadMemberMap_({
@@ -149,6 +185,7 @@ assert(fallbackMemberMap.size === 0, 'loadMemberMap_ should fallback to empty ma
 
 context.__scriptCacheStore.clear();
 let memberOpenByIdCallCount = 0;
+let memberRangeCalls = [];
 context.SpreadsheetApp.openById = () => {
   memberOpenByIdCallCount += 1;
   return {
@@ -156,13 +193,13 @@ context.SpreadsheetApp.openById = () => {
       return {
         getLastRow() { return 3; },
         getLastColumn() { return 3; },
-        getRange() {
+        getRange(row, col, numRows, numCols) {
+          memberRangeCalls.push({ row, col, numRows, numCols });
           return {
             getDisplayValues() {
-              return [
-                ['', 'U001', '田中 太郎'],
-                ['', 'U002', '鈴木 一郎']
-              ];
+              if (col === 3) return [['田中 太郎'], ['鈴木 一郎']];
+              if (col === 2) return [['U001'], ['U002']];
+              return [[''], ['']];
             }
           };
         }
@@ -181,19 +218,25 @@ const cachedMemberMap2 = context.loadMemberMap_(cachedMemberSettings);
 assert(cachedMemberMap1.get('田中太郎') === 'U001', 'member map should load slack id');
 assert(cachedMemberMap2.get('鈴木一郎') === 'U002', 'member map should restore from cache');
 assert(memberOpenByIdCallCount === 1, 'member sheet should be opened only once when cache is available');
+assert(
+  memberRangeCalls.some((call) => call.col === 3 && call.numCols === 1) &&
+  memberRangeCalls.some((call) => call.col === 2 && call.numCols === 1),
+  'member map should read only the required name and slack id columns'
+);
 
 let immediateAlertMessage = '';
-let immediateOptions = null;
-context.runScheduledNotifications = (options) => {
-  immediateOptions = options;
+let immediatePreviewCalled = 0;
+const originalRunImmediateNotificationPreview = context.runImmediateNotificationPreview_;
+context.runImmediateNotificationPreview_ = () => {
+  immediatePreviewCalled += 1;
   return { sent: true, count: 2 };
 };
 context.showInfoAlert_ = (_title, message) => { immediateAlertMessage = message; };
 const immediateResult = context.sendImmediateNotification();
-assert(immediateResult.sent === true && immediateResult.count === 2, 'sendImmediateNotification should proxy scheduled notifications');
+assert(immediateResult.sent === true && immediateResult.count === 2, 'sendImmediateNotification should proxy immediate preview notifications');
 assert(/2 件/.test(immediateAlertMessage), 'sendImmediateNotification should show sent count');
-assert(immediateOptions && immediateOptions.ignoreSentState === true, 'sendImmediateNotification should ignore sent state');
-assert(immediateOptions && immediateOptions.skipSentMark === true, 'sendImmediateNotification should not mark sent state');
+assert(immediatePreviewCalled === 1, 'sendImmediateNotification should call the dry-run preview path');
+context.runImmediateNotificationPreview_ = originalRunImmediateNotificationPreview;
 
 const settings = {
   taskStartColumn: 5,
@@ -225,12 +268,13 @@ const memberMap = new Map([
   ['鈴木一郎', 'U002']
 ]);
 
-function createMatrixSheet(rawMatrix, displayMatrix, name) {
+function createMatrixSheet(rawMatrix, displayMatrix, name, tracker) {
   return {
     getName() { return name || '4月'; },
     getLastRow() { return rawMatrix.length; },
     getLastColumn() { return rawMatrix[0].length; },
     getRange(row, col, numRows, numCols) {
+      if (tracker) tracker.push({ row, col, numRows, numCols });
       return {
         getValues() {
           return rawMatrix.slice(row - 1, row - 1 + numRows).map((line) => line.slice(col - 1, col - 1 + numCols));
@@ -257,6 +301,18 @@ assert(task.incompleteAssignees[1].mention === '<@U002>', 'blank checkbox should
 assert(context.formatReadableDeadline_(task.deadlineDate) === '4/2(木)', 'deadline should be rendered in readable format');
 const scheduledPayload = context.buildScheduledMessage_({ '3日前': [task] });
 assert(scheduledPayload && Array.isArray(scheduledPayload.blocks), 'scheduled message should build Slack blocks');
+assert(
+  scheduledPayload.text.includes(':bell: 定時通知\nhttps://docs.google.com/spreadsheets/d/mock-sheet/edit'),
+  'scheduled plain text should include the spreadsheet url under the header'
+);
+assert(
+  scheduledPayload.blocks.some((block) =>
+    block.type === 'actions' &&
+    Array.isArray(block.elements) &&
+    block.elements.some((element) => element.text && element.text.text === 'お仕事管理シートを開く')
+  ),
+  'scheduled blocks should include a button for the spreadsheet url'
+);
 assert(scheduledPayload.text.includes(':date: 3日前'), 'scheduled plain text should include the notify type heading');
 assert(
   scheduledPayload.text.includes('入口面談スライドへのスライド挿入\n4月 | 期限: 4/2(木)\n未完了: 2名\n\n担当者'),
@@ -305,12 +361,18 @@ const sparseDisplayValues = sparseRawValues.map((row) => row.map((cell) => {
   }
   return cell == null ? '' : String(cell);
 }));
-const sparseSheet = createMatrixSheet(sparseRawValues, sparseDisplayValues, '4月');
+const sparseRangeCalls = [];
+const sparseSheet = createMatrixSheet(sparseRawValues, sparseDisplayValues, '4月', sparseRangeCalls);
 const scannedTasks = context.scanTasksFromSheet_(sparseSheet, settings, memberMap);
 assert(scannedTasks.length === 2, 'scanTasksFromSheet_ should detect only active task columns');
 assert(scannedTasks[0].incompleteAssignees.length === 2, 'first sparse task should keep incomplete assignees');
 assert(scannedTasks[1].taskName === '後輩への連絡', 'second sparse task should be detected');
 assert(context.getTaskStateSnapshotForColumn_(sparseSheet, settings, 7).taskName === '後輩への連絡', 'state snapshot should read only header cells');
+assert(
+  sparseRangeCalls.some((call) => call.row === 7 && call.col === 5 && call.numCols === 1) &&
+  sparseRangeCalls.some((call) => call.row === 7 && call.col === 7 && call.numCols === 1),
+  'scanTasksFromSheet_ should read checkbox ranges in contiguous segments'
+);
 
 context.getActiveSpreadsheet_ = () => ({
   getSheets() {
@@ -330,7 +392,8 @@ const notifySettings = {
   notifyOnDay5: true,
   notifyOnDay3: false,
   notifyOnDay1: false,
-  notifyOnSameDay: false
+  notifyOnSameDay: false,
+  notifyOnOverdue: true
 };
 const stateRecord = {
   first_seen_at: '',
@@ -374,6 +437,16 @@ context.isFridayJst_ = () => false;
 assert(
   context.resolveScheduledNotifyType_(task, notifySettings, stateRecord, '2026-04-04') === '',
   '超過通知は金曜日以外は送らないべき'
+);
+context.isFridayJst_ = () => true;
+assert(
+  context.resolveScheduledNotifyType_(
+    task,
+    { ...notifySettings, notifyOnOverdue: false },
+    stateRecord,
+    '2026-04-03'
+  ) === '',
+  '超過通知は設定がOFFなら送らないべき'
 );
 assert(
   context.resolveScheduledNotifyType_(
@@ -444,8 +517,7 @@ function createStateSheetHarness(initialRows) {
     'last_seen_at'
   ];
   let dataRows = initialRows.map((row) => row.slice());
-  let setValuesCalls = 0;
-  let clearContentCalls = 0;
+  let writeOps = [];
 
   return {
     sheet: {
@@ -461,65 +533,157 @@ function createStateSheetHarness(initialRows) {
         return {
           getDisplayValues() {
             if (row === 1 && col === 1) return [headerRow.slice(0, numCols)];
-            return dataRows.slice(row - 2, row - 2 + numRows).map((line) => line.slice(col - 1, col - 1 + numCols));
+            return Array.from({ length: numRows }, (_, index) => {
+              const line = dataRows[row - 2 + index] || new Array(headerRow.length).fill('');
+              return line.slice(col - 1, col - 1 + numCols);
+            });
           },
           getValues() {
-            return dataRows.slice(row - 2, row - 2 + numRows).map((line) => line.slice(col - 1, col - 1 + numCols));
+            return Array.from({ length: numRows }, (_, index) => {
+              const line = dataRows[row - 2 + index] || new Array(headerRow.length).fill('');
+              return line.slice(col - 1, col - 1 + numCols);
+            });
           },
           setValues(values) {
-            setValuesCalls += 1;
+            writeOps.push({ type: 'set', row, col, numRows, numCols });
             if (row === 1 && col === 1) {
               headerRow = values[0].slice();
               return;
             }
-            if (row === 2 && col === 1) {
-              dataRows = values.map((line) => line.slice());
+            const startIndex = row - 2;
+            while (dataRows.length < startIndex) {
+              dataRows.push(new Array(headerRow.length).fill(''));
             }
+            values.forEach((line, index) => {
+              dataRows[startIndex + index] = line.slice();
+            });
           },
           clearContent() {
-            clearContentCalls += 1;
-            if (row >= 2 && col === 1) {
-              dataRows.splice(row - 2, numRows);
+            writeOps.push({ type: 'clear', row, col, numRows, numCols });
+            if (row >= 2) {
+              for (let rowIndex = 0; rowIndex < numRows; rowIndex++) {
+                const targetIndex = row - 2 + rowIndex;
+                if (!dataRows[targetIndex]) continue;
+                for (let colIndex = 0; colIndex < numCols; colIndex++) {
+                  dataRows[targetIndex][col - 1 + colIndex] = '';
+                }
+              }
             }
             return this;
           }
         };
       }
     },
-    getSetValuesCalls() { return setValuesCalls; },
-    getClearContentCalls() { return clearContentCalls; },
+    getWriteOps() { return writeOps.slice(); },
     getDataRows() { return dataRows.map((row) => row.slice()); }
   };
 }
 
-const stateHarness = createStateSheetHarness([]);
-const dirtyRecord = context.createEmptyStateRecord_('4月', 5);
-dirtyRecord.task_name = 'タスク';
-dirtyRecord.deadline_ymd = '2026-04-02';
-dirtyRecord.file_url = '';
-dirtyRecord.snapshot_hash = 'hash';
-dirtyRecord.first_seen_at = '2026-03-30 09:00:00';
-dirtyRecord.last_seen_at = '2026-03-30 09:00:00';
-const stateStore = {
-  sheet: stateHarness.sheet,
-  records: new Map(),
-  dirtyKeys: new Set(),
-  persistedRowCount: 0
-};
-context.saveStateRecord_(stateStore, dirtyRecord);
-assert(stateHarness.getSetValuesCalls() === 0, 'saveStateRecord_ should defer writes until flush');
-context.flushStateStore_(stateStore);
-assert(stateHarness.getSetValuesCalls() === 1, 'first flush should write state rows once');
-context.markNotificationSent_(stateStore, dirtyRecord, '5日前', '2026-03-30 10:00:00');
-assert(stateHarness.getSetValuesCalls() === 1, 'markNotificationSent_ should not write immediately');
-context.flushStateStore_(stateStore);
-assert(stateHarness.getSetValuesCalls() === 2, 'second flush should write sent marks once');
+context.__documentPropertyStore.clear();
+const singleStateHarness = createStateSheetHarness([[
+  '4月',
+  '5',
+  '既存タスク',
+  '2026-04-02',
+  '',
+  'existing-hash',
+  '2026-03-30 09:00:00',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '2026-03-30 09:00:00'
+]]);
+context.ensureStateSheet_ = () => singleStateHarness.sheet;
+const singleStateAccess = context.loadSingleStateRecordAccess_('4月', 5);
+assert(singleStateAccess.record.task_name === '既存タスク', 'single state access should load the target row');
+assert(
+  JSON.parse(context.__documentPropertyStore.get('state-row-index'))['4月|5'] === 2,
+  'single state access should rebuild and persist the row index when missing'
+);
+context.upsertSingleTaskStateSnapshot_({
+  stateKey: '4月|5',
+  sheetName: '4月',
+  taskCol: 5,
+  taskName: '既存タスク更新',
+  deadlineYmd: '2026-04-02',
+  fileUrl: '',
+  snapshotHash: 'updated-hash'
+}, '2026-03-30 10:00:00');
+assert(
+  singleStateHarness.getWriteOps().some((op) => op.type === 'set' && op.row === 2 && op.numRows === 1),
+  'single state upsert should update only one row'
+);
+const unchangedSingleWriteCount = singleStateHarness.getWriteOps().length;
+context.upsertSingleTaskStateSnapshot_({
+  stateKey: '4月|5',
+  sheetName: '4月',
+  taskCol: 5,
+  taskName: '既存タスク更新',
+  deadlineYmd: '2026-04-02',
+  fileUrl: '',
+  snapshotHash: 'updated-hash'
+}, '2026-03-30 10:30:00');
+assert(
+  singleStateHarness.getWriteOps().length === unchangedSingleWriteCount,
+  'single state upsert should not write when snapshot hash is unchanged'
+);
+context.clearSingleTaskStateSnapshot_('4月', 5);
+assert(
+  singleStateHarness.getDataRows()[0][2] === '' && singleStateHarness.getDataRows()[0][5] === '',
+  'single state clear should blank the target row snapshot'
+);
 
-let handleTaskFlushCount = 0;
+const flushHarness = createStateSheetHarness([
+  ['4月', '5', 'タスクA', '2026-04-02', '', 'hash-a', '2026-03-30 09:00:00', '', '', '', '', '', '', '2026-03-30 09:00:00'],
+  ['4月', '7', 'タスクB', '2026-04-03', '', 'hash-b', '2026-03-30 09:00:00', '', '', '', '', '', '', '2026-03-30 09:00:00']
+]);
+context.ensureStateSheet_ = () => flushHarness.sheet;
+const stateStore = context.loadStateStore_();
+const dirtyRecord = stateStore.records.get('4月|5');
+dirtyRecord.task_name = 'タスクA更新';
+context.saveStateRecord_(stateStore, dirtyRecord);
+context.flushStateStore_(stateStore);
+assert(
+  flushHarness.getWriteOps().some((op) => op.type === 'set' && op.row === 2 && op.numRows === 1),
+  'flushStateStore_ should update only the dirty existing row'
+);
+const unchangedWriteCount = flushHarness.getWriteOps().length;
+context.upsertTaskStateSnapshot_(stateStore, {
+  stateKey: '4月|5',
+  sheetName: '4月',
+  taskCol: 5,
+  taskName: 'タスクA更新',
+  deadlineYmd: '2026-04-02',
+  fileUrl: '',
+  snapshotHash: 'hash-a'
+}, '2026-03-30 12:00:00');
+context.flushStateStore_(stateStore);
+assert(
+  flushHarness.getWriteOps().length === unchangedWriteCount,
+  'scheduled state upsert should not write when snapshot hash is unchanged'
+);
+const newRecord = context.createEmptyStateRecord_('4月', 9);
+newRecord.task_name = '新規タスク';
+newRecord.deadline_ymd = '2026-04-04';
+newRecord.snapshot_hash = 'hash-c';
+newRecord.first_seen_at = '2026-03-30 11:00:00';
+newRecord.last_seen_at = '2026-03-30 11:00:00';
+context.saveStateRecord_(stateStore, newRecord);
+context.flushStateStore_(stateStore);
+assert(
+  flushHarness.getWriteOps().some((op) => op.type === 'set' && op.row === 4 && op.numRows === 1),
+  'flushStateStore_ should append only the new dirty row'
+);
+
 let handleTaskUpsertCount = 0;
+let handleTaskClearCount = 0;
+context.__lockEvents = [];
 context.getSettingsOrThrow_ = () => settings;
-context.loadMemberMap_ = () => { throw new Error('loadMemberMap_ should not be called'); };
-context.loadStateStore_ = () => ({});
+context.isTaskSourceSheetName_ = (name) => name !== '設定';
+context.loadStateStore_ = () => { throw new Error('loadStateStore_ should not be called'); };
 context.getTaskStateSnapshotForColumn_ = () => ({
   stateKey: '4月|5',
   sheetName: '4月',
@@ -529,8 +693,8 @@ context.getTaskStateSnapshotForColumn_ = () => ({
   fileUrl: '',
   snapshotHash: 'added-hash'
 });
-context.upsertTaskStateSnapshot_ = () => { handleTaskUpsertCount += 1; };
-context.flushStateStore_ = () => { handleTaskFlushCount += 1; };
+context.upsertSingleTaskStateSnapshot_ = () => { handleTaskUpsertCount += 1; };
+context.clearSingleTaskStateSnapshot_ = () => { handleTaskClearCount += 1; };
 context.handleTaskHeaderEdit({
   range: {
     getNumRows() { return 1; },
@@ -541,7 +705,8 @@ context.handleTaskHeaderEdit({
   }
 });
 assert(handleTaskUpsertCount === 1, 'handleTaskHeaderEdit should update state snapshot');
-assert(handleTaskFlushCount === 1, 'handleTaskHeaderEdit should flush state once');
+assert(handleTaskClearCount === 0, 'handleTaskHeaderEdit should not clear when task is valid');
+assert(context.__lockEvents.some((event) => event.type === 'try'), 'handleTaskHeaderEdit should acquire a document lock');
 
 context.handleTaskHeaderEdit({
   range: {
@@ -553,6 +718,127 @@ context.handleTaskHeaderEdit({
   }
 });
 assert(handleTaskUpsertCount === 1, 'handleTaskHeaderEdit should ignore internal sheets');
-assert(handleTaskFlushCount === 1, 'handleTaskHeaderEdit should not flush for internal sheets');
+assert(handleTaskClearCount === 0, 'handleTaskHeaderEdit should not clear for internal sheets');
+
+context.getTaskStateSnapshotForColumn_ = () => null;
+context.handleTaskHeaderEdit({
+  range: {
+    getNumRows() { return 1; },
+    getNumColumns() { return 1; },
+    getSheet() { return { getName() { return 'toH'; } }; },
+    getRow() { return 4; },
+    getColumn() { return 5; }
+  }
+});
+assert(handleTaskClearCount === 1, 'handleTaskHeaderEdit should clear the target state when task becomes invalid');
+
+let lazyMemberLoadCount = 0;
+let immediateStateLoadCount = 0;
+context.getSettingsOrThrow_ = () => ({
+  slackWebhookUrl: 'https://hooks.slack.com/services/test/test/test',
+  notifyOnAdded: false,
+  notifyOnDay5: true,
+  notifyOnDay3: false,
+  notifyOnDay1: false,
+  notifyOnSameDay: false
+});
+context.loadStateStore_ = () => ({
+  records: new Map(),
+  dirtyKeys: new Set(),
+  persistedRowCount: 0,
+  rowIndexMap: {},
+  sheet: {}
+});
+context.scanTaskSheets_ = () => [];
+context.clearUnseenTaskSnapshots_ = () => {};
+context.flushStateStore_ = () => {};
+context.loadMemberMap_ = () => {
+  lazyMemberLoadCount += 1;
+  return new Map([['田中太郎', 'U001']]);
+};
+const noCandidateResult = context.runScheduledNotifications();
+assert(noCandidateResult.sent === false, 'scheduled notifications should report no send when there are no candidates');
+assert(lazyMemberLoadCount === 0, 'scheduled notifications should not read the member sheet when there are no candidates');
+
+context.loadStateStore_ = () => {
+  immediateStateLoadCount += 1;
+  return {
+    records: new Map(),
+    dirtyKeys: new Set(),
+    persistedRowCount: 0,
+    rowIndexMap: {},
+    sheet: {}
+  };
+};
+const noCandidatePreview = context.runImmediateNotificationPreview_();
+assert(noCandidatePreview.sent === false, 'immediate preview should report no send when there are no candidates');
+assert(immediateStateLoadCount === 0, 'immediate preview should not load state when there are no tasks');
+
+let sentPayloadText = '';
+let previewStateWriteTouched = false;
+context.formatYmd_ = () => '2026-03-28';
+context.formatTimestamp_ = () => '2026-03-28 09:00:00';
+context.scanTaskSheets_ = () => [{
+  stateKey: '4月|5',
+  sheetName: '4月',
+  taskCol: 5,
+  taskName: '候補タスク',
+  deadlineDate: new Date('2026-04-02T00:00:00Z'),
+  deadlineYmd: '2026-04-02',
+  fileUrl: '',
+  incompleteAssignees: [{ name: '田中 太郎', mention: '田中 太郎' }],
+  snapshotHash: 'candidate-hash'
+}];
+context.loadStateStore_ = () => ({
+  records: new Map([
+    ['4月|5', {
+      sheet_name: '4月',
+      task_col: '5',
+      first_seen_at: '',
+      added_sent_at: '',
+      day5_sent_at: '',
+      day3_sent_at: '',
+      day1_sent_at: '',
+      same_day_sent_at: '',
+      overdue_sent_at: ''
+    }]
+  ]),
+  dirtyKeys: new Set(),
+  persistedRowCount: 0,
+  rowIndexMap: {},
+  sheet: {}
+});
+context.upsertTaskStateSnapshot_ = (_store, candidateTask) => ({
+  record: {
+    sheet_name: candidateTask.sheetName,
+    task_col: String(candidateTask.taskCol),
+    first_seen_at: '',
+    added_sent_at: '',
+    day5_sent_at: '',
+    day3_sent_at: '',
+    day1_sent_at: '',
+    same_day_sent_at: '',
+    overdue_sent_at: ''
+  }
+});
+context.clearUnseenTaskSnapshots_ = () => { previewStateWriteTouched = true; };
+context.flushStateStore_ = () => { previewStateWriteTouched = true; };
+context.sendSlackMessage_ = (_url, payload) => {
+  sentPayloadText = payload.text;
+  return { ok: true, statusCode: 200 };
+};
+const candidateResult = context.runScheduledNotifications({ skipSentMark: true });
+assert(candidateResult.sent === true, 'scheduled notifications should send when a candidate exists');
+assert(lazyMemberLoadCount === 1, 'scheduled notifications should load the member map only after candidates are found');
+assert(sentPayloadText.includes('<@U001>'), 'scheduled notification payload should resolve mentions after the deferred member load');
+context.loadMemberMap_ = () => {
+  lazyMemberLoadCount += 1;
+  return new Map([['田中太郎', 'U001']]);
+};
+previewStateWriteTouched = false;
+const previewResult = context.runImmediateNotificationPreview_();
+assert(previewResult.sent === true, 'immediate preview should send when a candidate exists');
+assert(previewStateWriteTouched === false, 'immediate preview should not mutate state');
+assert(sentPayloadText.includes('<@U001>'), 'immediate preview should also resolve mentions after the deferred member load');
 
 console.log('single-sheet-script tests passed');

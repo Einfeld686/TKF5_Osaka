@@ -1,7 +1,15 @@
 function loadMemberMap_(settings) {
+  const startedAt = Date.now();
   const cacheKey = buildMemberMapCacheKey_(settings);
   const cachedMap = loadMemberMapFromCache_(cacheKey);
-  if (cachedMap) return cachedMap;
+  if (cachedMap) {
+    Logger.log(
+      '[perf] 名簿読込 | source=cache' +
+      ' | size=' + cachedMap.size +
+      ' | ms=' + (Date.now() - startedAt) + 'ms'
+    );
+    return cachedMap;
+  }
 
   const map = new Map();
   let spreadsheet = null;
@@ -12,34 +20,54 @@ function loadMemberMap_(settings) {
     sheet = spreadsheet.getSheetByName(settings.memberSheetName);
   } catch (error) {
     Logger.log('名簿シートの読み込みに失敗したため、氏名ベース通知にフォールバックします: ' + error.message);
+    Logger.log('[perf] 名簿読込 | source=fallback | reason=open-failed | ms=' + (Date.now() - startedAt) + 'ms');
     return map;
   }
 
   if (!sheet) {
     Logger.log('名簿シートが見つからないため、氏名ベース通知にフォールバックします: ' + settings.memberSheetName);
+    Logger.log('[perf] 名簿読込 | source=fallback | reason=sheet-missing | ms=' + (Date.now() - startedAt) + 'ms');
     return map;
   }
-  if (sheet.getLastRow() < 2) return map;
+  if (sheet.getLastRow() < 2) {
+    Logger.log('[perf] 名簿読込 | source=sheet | rows=0 | size=0 | ms=' + (Date.now() - startedAt) + 'ms');
+    return map;
+  }
 
-  const lastRow = sheet.getLastRow();
-  const lastCol = sheet.getLastColumn();
-  const values = sheet.getRange(2, 1, lastRow - 1, lastCol).getDisplayValues();
+  const rowCount = sheet.getLastRow() - 1;
+  const nameValues = readMemberColumnDisplayValues_(sheet, settings.memberNameColumn, rowCount);
+  const slackValues = settings.memberSlackIdColumn === settings.memberNameColumn
+    ? nameValues
+    : readMemberColumnDisplayValues_(sheet, settings.memberSlackIdColumn, rowCount);
 
-  values.forEach(function(row) {
-    const normalizedName = normalizePersonName_(row[settings.memberNameColumn - 1]);
-    const slackId = normalizeSlackId_(row[settings.memberSlackIdColumn - 1]);
-    if (!normalizedName || !slackId) return;
+  for (let index = 0; index < rowCount; index++) {
+    const normalizedName = normalizePersonName_(nameValues[index]);
+    const slackId = normalizeSlackId_(slackValues[index]);
+    if (!normalizedName || !slackId) continue;
     if (!map.has(normalizedName)) map.set(normalizedName, slackId);
-  });
+  }
 
   cacheMemberMap_(cacheKey, map);
+  Logger.log(
+    '[perf] 名簿読込 | source=sheet' +
+    ' | rows=' + rowCount +
+    ' | size=' + map.size +
+    ' | ms=' + (Date.now() - startedAt) + 'ms'
+  );
   return map;
 }
 
 function resolveMentionLabel_(staffName, memberMap) {
+  if (!memberMap || typeof memberMap.get !== 'function') return normalizeText_(staffName);
   const normalizedName = normalizePersonName_(staffName);
   const slackId = memberMap.get(normalizedName);
   return slackId ? `<@${slackId}>` : normalizeText_(staffName);
+}
+
+function readMemberColumnDisplayValues_(sheet, columnNumber, rowCount) {
+  return sheet.getRange(2, columnNumber, rowCount, 1).getDisplayValues().map(function(row) {
+    return row[0];
+  });
 }
 
 function buildMemberMapCacheKey_(settings) {
