@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>お仕事通知システム概要</title>
+    <title>お仕事通知システムの最初の設定と使い方</title>
     <meta
       name="description"
-      content="Google スプレッドシートのタスクを Slack へ通知する仕組みの概要、前提、通知ルール、運用上の注意を整理した公開ページです。"
+      content="Google スプレッドシートの通知を使い始めるための初回設定、日常の使い方、確認ポイントをまとめた公開ページです。"
     >
     <style>
       :root {
@@ -185,6 +185,69 @@
         font-size: 14px;
       }
 
+      .setup-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 14px;
+        margin-top: 20px;
+      }
+
+      .step-card {
+        position: relative;
+        overflow: hidden;
+        padding: 18px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: linear-gradient(180deg, #ffffff 0%, var(--surface-soft) 100%);
+      }
+
+      .step-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 4px;
+        background: var(--accent);
+      }
+
+      .step-number {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: var(--primary-soft);
+        color: var(--primary);
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .step-card h3 {
+        margin-top: 14px;
+        font-size: 18px;
+      }
+
+      .step-card p {
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .menu-chip {
+        display: inline-flex;
+        align-items: center;
+        min-height: 34px;
+        margin-top: 12px;
+        padding: 0 12px;
+        border-radius: 999px;
+        background: var(--primary);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
       .facts-panel {
         padding: 22px;
         border: 1px solid var(--border);
@@ -361,6 +424,10 @@
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 16px;
+      }
+
+      .subgrid-spaced {
+        margin-top: 16px;
       }
 
       .info-card,
@@ -599,6 +666,7 @@
         .header-grid,
         .layout,
         .summary-grid,
+        .setup-grid,
         .subgrid,
         .notice-grid,
         .rule-grid {
@@ -662,6 +730,7 @@
         .side-card,
         .section-card,
         .summary-card,
+        .step-card,
         .info-card,
         .rule-card,
         .notice-card,
@@ -676,6 +745,7 @@
         .layout,
         .header-grid,
         .summary-grid,
+        .setup-grid,
         .subgrid,
         .notice-grid,
         .rule-grid {
@@ -689,6 +759,8 @@
 
         .eyebrow,
         .meta-pill,
+        .menu-chip,
+        .step-number,
         .sample-pill,
         .sample-button,
         .chip,
@@ -712,6 +784,7 @@
         .summary-card p,
         .facts-panel p,
         .section-header p,
+        .step-card p,
         .info-card p,
         .rule-card p,
         .sample-meta,
@@ -725,6 +798,7 @@
         .section-card,
         .side-card,
         .summary-card,
+        .step-card,
         .info-card,
         .rule-card,
         .notice-card,
@@ -746,55 +820,55 @@
       <header class="site-header" id="top">
         <div class="header-grid">
           <div>
-            <span class="eyebrow">使い方ガイド</span>
-            <h1>お仕事通知システム概要</h1>
+            <span class="eyebrow">初回設定ガイド</span>
+            <h1>お仕事通知システムの最初の設定と使い方</h1>
             <p class="lead">
-              このページでは、通知がどのように届くか、シートをどう書けばよいか、
-              困ったときに何を確認すればよいかをまとめています。
+              このページでは、最初に何を設定し、どの順でメニューを押せば通知が動き出すか、
+              その後どう使うかをまとめています。
             </p>
 
             <div class="meta-row">
-              <span class="meta-pill">更新日: 2026-03-30</span>
-              <span class="meta-pill">対象: 利用者向け</span>
+              <span class="meta-pill">更新日: 2026-03-31</span>
+              <span class="meta-pill">対象: 初回設定する人 / 利用者</span>
               <span class="meta-pill">配布形式: Web / Print</span>
             </div>
 
             <div class="summary-grid">
               <article class="summary-card">
-                <strong>何ができるか</strong>
-                <p>期限が近いタスクや、まだ終わっていないタスクを Slack でまとめて確認できます。</p>
+                <strong>事前に用意するもの</strong>
+                <p>Slack通知先URL、名簿スプレッドシートID、名簿シート名を先に確認しておくと進めやすいです。</p>
               </article>
               <article class="summary-card">
-                <strong>準備するもの</strong>
-                <p>タスク名、期限、担当者、必要なら関連ファイル URL をシートに入れて使います。</p>
+                <strong>最初に押すメニュー</strong>
+                <p><code>設定シートを初期化</code> → <code>通知トリガーを作成</code> → <code>即時通知</code> の順です。</p>
               </article>
               <article class="summary-card">
-                <strong>先に見るべき点</strong>
-                <p>「シートの書き方」と「困ったときの確認」を先に読むと運用しやすくなります。</p>
+                <strong>初回だけ起こること</strong>
+                <p>メニュー実行時に権限許可が出る場合があります。設定後は Slack への試し通知で確認できます。</p>
               </article>
             </div>
           </div>
 
           <aside class="facts-panel" aria-label="最初に押さえるべき要点">
-            <h2>最初に知っておくこと</h2>
-            <p>使い始める前に押さえておくと迷いにくい要点です。</p>
+            <h2>最初に押さえること</h2>
+            <p>最初の設定で迷いやすい点だけを先にまとめています。</p>
 
             <dl class="fact-list">
               <div class="fact-item">
-                <dt>対象シート</dt>
-                <dd>月名でなくても使えますが、<code>設定</code> などの内部シートは対象外です。</dd>
+                <dt>このページの範囲</dt>
+                <dd>スプレッドシート内で行う初回設定までを扱います。Slack通知先URLの取得方法までは載せていません。</dd>
               </div>
               <div class="fact-item">
-                <dt>通知種類</dt>
-                <dd>追加時 / 5日前 / 3日前 / 1日前 / 当日 / 超過後 の 6 種類です。</dd>
+                <dt>初回メニュー</dt>
+                <dd><code>通知設定</code> メニューから <code>設定シートを初期化</code>、<code>通知トリガーを作成</code>、<code>即時通知</code> を使います。</dd>
               </div>
               <div class="fact-item">
-                <dt>超過後通知</dt>
-                <dd>期限超過かつ金曜日のみ評価し、設定で ON/OFF できます。</dd>
+                <dt>通知対象</dt>
+                <dd>シート名は自由ですが、<code>設定</code>、<code>テンプレート</code>、<code>通知状態</code> は通知対象になりません。</dd>
               </div>
               <div class="fact-item">
-                <dt>Slack ボタン</dt>
-                <dd>Slack 側の設定が足りないと、ボタンを押したときに警告が出ることがあります。</dd>
+                <dt>調整できること</dt>
+                <dd>定時通知時刻と、追加時 / 5日前 / 3日前 / 1日前 / 当日 / 超過後 の ON/OFF を設定できます。</dd>
               </div>
             </dl>
           </aside>
@@ -806,12 +880,13 @@
           <section class="side-card">
             <h3>目次</h3>
             <nav class="toc">
-              <a href="#overview">1. できること</a>
+              <a href="#setup">1. 初回設定</a>
               <a href="#sheet">2. シートの書き方</a>
-              <a href="#rules">3. 通知の種類</a>
-              <a href="#slack">4. 実際の通知</a>
-              <a href="#ops">5. 困ったときの確認</a>
-              <a href="#share">6. このページの共有</a>
+              <a href="#check">3. 動作確認</a>
+              <a href="#rules">4. 通知の種類</a>
+              <a href="#slack">5. 実際の通知</a>
+              <a href="#ops">6. 困ったときの確認</a>
+              <a href="#share">7. このページの共有</a>
             </nav>
           </section>
 
@@ -819,12 +894,12 @@
             <h3>クイックファクト</h3>
             <div class="quick-list">
               <div class="quick-item">
-                <strong>任意シート名</strong>
-                <span>月シート固定ではありません。</span>
+                <strong>事前に用意するもの</strong>
+                <span>Slack通知先URL と名簿情報を先に確認しておくと設定が止まりません。</span>
               </div>
               <div class="quick-item">
-                <strong>内部シート除外</strong>
-                <span><code>設定</code>、<code>テンプレート</code>、<code>通知状態</code> は対象外です。</span>
+                <strong>動かす順番</strong>
+                <span><code>設定シートを初期化</code> → <code>通知トリガーを作成</code> → <code>即時通知</code> です。</span>
               </div>
               <div class="quick-item">
                 <strong>公開ページ</strong>
@@ -835,34 +910,72 @@
 
           <section class="side-card">
             <h3>読む順の目安</h3>
-            <p>初めてなら「シートの書き方」→「通知の種類」→「困ったときの確認」の順で読むと理解しやすいです。</p>
+            <p>初めてなら「初回設定」→「動作確認」→「シートの書き方」の順で読むと、そのまま設定しやすいです。</p>
           </section>
         </aside>
 
         <div class="main">
-          <section class="section-card" id="overview">
+          <section class="section-card" id="setup">
             <div class="section-header">
               <span class="section-kicker">Guide 01</span>
-              <h2>この仕組みでできること</h2>
-              <p>この通知は、期限が近いタスクや未完了タスクを Slack で見逃しにくくするためのものです。使う人は、シートにタスクを書いておくだけで通知を受け取れます。</p>
+              <h2>初回設定</h2>
+              <p>最初に必要なのは、設定シートの作成、必要項目の入力、通知トリガーの作成、試し通知の確認です。ここを終えると、その後はシート更新だけで使えます。</p>
             </div>
 
-            <div class="subgrid">
-              <article class="info-card">
-                <h3>1. タスクを一覧で見られる</h3>
-                <p>担当者ごとの未完了タスクを、期限つきでまとめて確認できます。</p>
+            <div class="setup-grid">
+              <article class="step-card">
+                <span class="step-number">1</span>
+                <h3>スプレッドシートを開く</h3>
+                <p>まず対象のスプレッドシートを開き、上部に <code>通知設定</code> メニューが出ていることを確認します。見えないときは再読み込みしてください。</p>
               </article>
-              <article class="info-card">
-                <h3>2. 期限に応じて知らせてくれる</h3>
-                <p>5日前、3日前、1日前、当日、超過後など、タイミングごとに通知されます。</p>
+              <article class="step-card">
+                <span class="step-number">2</span>
+                <h3>設定シートを作る</h3>
+                <p><span class="menu-chip">通知設定 &gt; 設定シートを初期化</span></p>
+                <p><code>設定</code> シートと <code>通知状態</code> シートが用意されます。</p>
               </article>
-              <article class="info-card">
-                <h3>3. 担当者をまとめて確認できる</h3>
-                <p>誰がまだ終わっていないかを通知の中で一覧できます。</p>
+              <article class="step-card">
+                <span class="step-number">3</span>
+                <h3>必要な値を入力する</h3>
+                <p><code>設定</code> シートに、Slack通知先URL、名簿スプレッドシートID、名簿シート名、列情報、定時通知時刻、通知タイプの ON/OFF を入れます。</p>
               </article>
+              <article class="step-card">
+                <span class="step-number">4</span>
+                <h3>通知トリガーを作る</h3>
+                <p><span class="menu-chip">通知設定 &gt; 通知トリガーを作成</span></p>
+                <p>対象シートを走査し、状態を反映したうえで、定時通知と追加検知の動作準備をまとめて行います。</p>
+              </article>
+              <article class="step-card">
+                <span class="step-number">5</span>
+                <h3>試し通知で確認する</h3>
+                <p><span class="menu-chip">通知設定 &gt; 即時通知</span></p>
+                <p>Slack に通知が届き、シート名、期限、担当者、必要なら関連ファイルが見えることを確認します。</p>
+              </article>
+            </div>
+
+            <div class="subgrid subgrid-spaced">
               <article class="info-card">
-                <h3>4. 関連資料にも戻りやすい</h3>
-                <p>関連ファイル URL を入れておくと、通知からそのまま開けます。</p>
+                <h3>設定シートに入力する項目</h3>
+                <table class="definition-table">
+                  <tbody>
+                    <tr><th>Slack通知先URL</th><td>通知を送りたい Slack の送信先 URL</td></tr>
+                    <tr><th>名簿スプレッドシートID</th><td>担当者名と Slack ID をひもづける名簿ファイルの ID または URL</td></tr>
+                    <tr><th>名簿シート名</th><td>名簿が入っているタブ名</td></tr>
+                    <tr><th>氏名列</th><td>名簿シートで氏名が入っている列</td></tr>
+                    <tr><th>Slack ID列</th><td>名簿シートで Slack ID が入っている列</td></tr>
+                    <tr><th>定時通知時刻</th><td><code>8:00</code>、<code>8:15</code>、<code>8:30</code> のように設定</td></tr>
+                    <tr><th>通知タイプ</th><td>追加時 / 5日前 / 3日前 / 1日前 / 当日 / 超過後 の ON/OFF</td></tr>
+                  </tbody>
+                </table>
+              </article>
+
+              <article class="info-card">
+                <h3>初回だけ覚えておくこと</h3>
+                <ul class="doc-list">
+                  <li>最初のメニュー実行時に権限許可が表示される場合があります。</li>
+                  <li>このページでは、Slack通知先URL の取得方法までは扱っていません。</li>
+                  <li><code>設定</code>、<code>テンプレート</code>、<code>通知状態</code> は設定用のシートです。タスクは別シートに書きます。</li>
+                </ul>
               </article>
             </div>
           </section>
@@ -897,20 +1010,22 @@
                   <span class="chip">通知状態</span>
                 </div>
                 <ul class="doc-list">
-                  <li>運用用と状態保持用のシートは通知対象から除外しています。</li>
+                  <li>この 3 つのシートは設定と動作管理に使います。タスクは書きません。</li>
                 </ul>
               </article>
             </div>
 
-            <div class="subgrid" style="margin-top: 16px;">
+            <div class="subgrid subgrid-spaced">
               <article class="info-card">
                 <h3>入力する場所</h3>
                 <table class="definition-table">
-                  <tr><th>4行目</th><td>タスク名</td></tr>
-                  <tr><th>5行目</th><td>期限日</td></tr>
-                  <tr><th>6行目</th><td>関連ファイル URL</td></tr>
-                  <tr><th>D列</th><td>担当者名</td></tr>
-                  <tr><th>E列以降</th><td>タスク列とチェック列</td></tr>
+                  <tbody>
+                    <tr><th>4行目</th><td>タスク名</td></tr>
+                    <tr><th>5行目</th><td>期限日</td></tr>
+                    <tr><th>6行目</th><td>関連ファイル URL</td></tr>
+                    <tr><th>D列</th><td>担当者名</td></tr>
+                    <tr><th>E列以降</th><td>タスク列とチェック列</td></tr>
+                  </tbody>
                 </table>
               </article>
 
@@ -925,9 +1040,40 @@
             </div>
           </section>
 
-          <section class="section-card" id="rules">
+          <section class="section-card" id="check">
             <div class="section-header">
               <span class="section-kicker">Guide 03</span>
+              <h2>動作確認</h2>
+              <p><code>通知トリガーを作成</code> のあとに <code>即時通知</code> を 1 回実行すると、設定が通っているかをその場で確認できます。</p>
+            </div>
+
+            <div class="subgrid">
+              <article class="info-card">
+                <h3>確認する順番</h3>
+                <ol class="doc-ol">
+                  <li><code>通知設定</code> メニューから <code>即時通知</code> を実行する</li>
+                  <li>Slack に通知が届くか確認する</li>
+                  <li>通知本文にシート名と期限が出ているか確認する</li>
+                  <li>未完了担当者が並んでいるか確認する</li>
+                  <li>関連ファイル URL を入れたタスクだけ、関連ファイルボタンが出るか確認する</li>
+                </ol>
+              </article>
+
+              <article class="info-card">
+                <h3>うまくいっているときの見え方</h3>
+                <ul class="doc-list">
+                  <li>通知種別が <code>:date:</code> 付きで表示されます。</li>
+                  <li>各タスクは <code>シート名 | 期限</code> の形で見えます。</li>
+                  <li>担当者の一覧と未完了人数が確認できます。</li>
+                  <li>何も通知されない場合は、通知対象タスクがまだ無い可能性もあります。</li>
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          <section class="section-card" id="rules">
+            <div class="section-header">
+              <span class="section-kicker">Guide 04</span>
               <h2>通知の種類</h2>
               <p>通知対象になるのは、未完了担当者が 1 人以上いるタスクです。期限との差分に応じて、次の種類の通知が届きます。</p>
             </div>
@@ -935,7 +1081,7 @@
             <div class="rule-grid">
               <article class="rule-card">
                 <h3>追加時</h3>
-                <p>初回検知当日は「本日追加」、それ以降は「先日追加」として扱います。</p>
+                <p>Slack では、新しく入ったタスクとして「本日追加」または「先日追加」と表示されます。</p>
               </article>
               <article class="rule-card">
                 <h3>5日前</h3>
@@ -955,26 +1101,28 @@
               </article>
               <article class="rule-card">
                 <h3>超過後</h3>
-                <p>期限超過かつ金曜日のみ評価し、設定で ON/OFF できます。</p>
+                <p>期限を過ぎたタスクを、金曜日に通知します。設定で ON/OFF できます。</p>
               </article>
             </div>
 
-            <div class="subgrid" style="margin-top: 16px;">
+            <div class="subgrid subgrid-spaced">
               <article class="info-card">
-                <h3>使い始める前に決めること</h3>
+                <h3>設定で調整できること</h3>
                 <table class="definition-table">
-                  <tr>
-                    <th>必須</th>
-                    <td>Slack の通知先 / 名簿の参照先 / 定時通知時刻</td>
-                  </tr>
-                  <tr>
-                    <th>任意</th>
-                    <td>追加時 / 5日前 / 3日前 / 1日前 / 当日 / 超過後 の ON/OFF</td>
-                  </tr>
-                  <tr>
-                    <th>時刻形式</th>
-                    <td><code>HH:mm</code> の 15 分刻み</td>
-                  </tr>
+                  <tbody>
+                    <tr>
+                      <th>必須</th>
+                      <td>Slack の通知先 / 名簿の参照先 / 定時通知時刻</td>
+                    </tr>
+                    <tr>
+                      <th>任意</th>
+                      <td>追加時 / 5日前 / 3日前 / 1日前 / 当日 / 超過後 の ON/OFF</td>
+                    </tr>
+                    <tr>
+                      <th>時刻の例</th>
+                      <td><code>8:00</code>、<code>8:15</code>、<code>8:30</code> のように設定します。</td>
+                    </tr>
+                  </tbody>
                 </table>
               </article>
 
@@ -982,7 +1130,7 @@
                 <h3>知っておきたい動き</h3>
                 <ul class="doc-list">
                   <li>同じ条件で何度も同じ通知が飛ばないようになっています。</li>
-                  <li>超過後は毎日ではなく、金曜日だけ判定します。</li>
+                  <li>超過後の通知は、金曜日だけ出ます。</li>
                   <li>即時通知は、今の状態で何が対象か確認したいときに使えます。</li>
                 </ul>
               </article>
@@ -991,7 +1139,7 @@
 
           <section class="section-card" id="slack">
             <div class="section-header">
-              <span class="section-kicker">Guide 04</span>
+              <span class="section-kicker">Guide 05</span>
               <h2>実際の通知</h2>
               <p>受け手は Slack 上で、通知種別、対象タスク、期限、未完了人数、担当者、関連ファイルまでをまとめて把握できます。</p>
             </div>
@@ -1025,7 +1173,7 @@
               </div>
             </div>
 
-            <div class="subgrid" style="margin-top: 16px;">
+            <div class="subgrid subgrid-spaced">
               <article class="info-card">
                 <h3>通知でわかること</h3>
                 <ul class="doc-list">
@@ -1048,9 +1196,9 @@
 
           <section class="section-card" id="ops">
             <div class="section-header">
-              <span class="section-kicker">Guide 05</span>
+              <span class="section-kicker">Guide 06</span>
               <h2>困ったときの確認</h2>
-              <p>通知が期待どおりに届かないときは、Slack 側の設定、通知時刻、シートのレイアウトの 3 点を先に見ると原因を絞りやすくなります。</p>
+              <p>通知が期待どおりに届かないときは、設定値、シートのレイアウト、Slack 側のボタン設定の 3 点を先に見ると原因を絞りやすくなります。</p>
             </div>
 
             <div class="notice-grid">
@@ -1072,10 +1220,11 @@
               </article>
             </div>
 
-            <div class="subgrid" style="margin-top: 16px;">
+            <div class="subgrid subgrid-spaced">
               <article class="info-card">
                 <h3>まず確認すること</h3>
                 <ul class="doc-list">
+                  <li><code>設定シートを初期化</code> と <code>通知トリガーを作成</code> を最初に実行しているか</li>
                   <li>定時通知の時刻が設定どおりか</li>
                   <li>必要な通知タイプが ON になっているか</li>
                   <li>タスク表の構造が崩れていないか</li>
@@ -1095,9 +1244,9 @@
 
           <section class="section-card" id="share">
             <div class="section-header">
-              <span class="section-kicker">Guide 06</span>
+              <span class="section-kicker">Guide 07</span>
               <h2>このページの共有</h2>
-              <p>このページは、通知の使い方を説明したい相手へそのまま渡せる案内ページです。URL 共有にも印刷配布にも使えます。</p>
+              <p>このページは、初回設定から日常の使い方までをまとめて説明したい相手へ、そのまま渡せる案内ページです。URL 共有にも印刷配布にも使えます。</p>
             </div>
 
             <div class="subgrid">
@@ -1122,7 +1271,7 @@
           </section>
 
           <div class="footer-note">
-            このページは、お仕事通知システムの使い方を共有するための説明ページです。
+            このページは、お仕事通知システムの初回設定と使い方を共有するための説明ページです。
           </div>
         </div>
       </div>
