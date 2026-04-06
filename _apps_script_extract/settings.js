@@ -1,6 +1,144 @@
+const APP_CONFIG = {
+  TIMEZONE: 'Asia/Tokyo',
+  MENU_NAME: '通知設定',
+  SETTINGS_SHEET_NAME: '設定',
+  SETTINGS_START_COLUMN: 2,
+  SETTINGS_INIT_REQUIRED_MESSAGE: '設定シートが見つかりません。通知設定 > 設定シートを初期化 を実行してください。',
+  TEMPLATE_SHEET_NAME: 'テンプレート',
+  LEGACY_STATE_SHEET_NAME: '通知状態',
+  TASK_STAFF_NAME_COLUMN: 4,
+  TASK_START_COLUMN: 5,
+  CHECKBOX_START_COLUMN: 5,
+  TASK_NAME_ROW: 4,
+  DEADLINE_ROW: 5,
+  FILE_URL_ROW: 6,
+  STAFF_START_ROW: 7,
+  MAX_BLOCKS_PER_MESSAGE: 45,
+  MAX_TASKS_PER_MESSAGE: 15,
+  SLACK_BATCH_INTERVAL_MS: 1100,
+  LOCK_TIMEOUT_MS: 5000,
+  DEFAULT_MEMBER_SHEET_ID: '1uNGzW1KKoEu8WznIHTS9j3m6DQonMv_mDIz3tNT7yhY',
+  DEFAULT_MEMBER_SHEET_NAME: '【6期】名簿',
+  WEBHOOK_PATTERN: /^https:\/\/hooks\.slack\.com\/services\/.+/i,
+  BOUND_SPREADSHEET_ID_PROPERTY_KEY: 'notifications:bound-spreadsheet-id',
+  KNOWN_INITIALIZED_PROPERTY_KEY: 'notifications:known-initialized',
+  KNOWN_PREFIX: 'known|',
+  SENT_PREFIX: 'sent|'
+};
+
+const NOTIFY_TYPES = {
+  ADDED: '追加時',
+  DAY_5: '5日前',
+  DAY_3: '3日前',
+  DAY_1: '1日前',
+  SAME_DAY: '当日',
+  OVERDUE: '超過後'
+};
+
+const NOTIFY_TYPE_ORDER = [
+  NOTIFY_TYPES.ADDED,
+  NOTIFY_TYPES.DAY_5,
+  NOTIFY_TYPES.DAY_3,
+  NOTIFY_TYPES.DAY_1,
+  NOTIFY_TYPES.SAME_DAY,
+  NOTIFY_TYPES.OVERDUE
+];
+
+const SETTINGS_HEADERS = ['項目名', '値'];
+
+const SETTINGS_DEFINITIONS = [
+  {
+    key: 'slackWebhookUrl',
+    label: 'Slack通知先URL',
+    inputType: 'TEXT',
+    defaultValue: '',
+    required: true
+  },
+  {
+    key: 'memberSpreadsheetId',
+    label: '名簿スプレッドシートID',
+    inputType: 'TEXT',
+    defaultValue: APP_CONFIG.DEFAULT_MEMBER_SHEET_ID,
+    required: true
+  },
+  {
+    key: 'memberSheetName',
+    label: '名簿シート名',
+    inputType: 'TEXT',
+    defaultValue: APP_CONFIG.DEFAULT_MEMBER_SHEET_NAME,
+    required: true
+  },
+  {
+    key: 'memberNameColumnLetter',
+    label: '氏名列',
+    inputType: 'COLUMN',
+    defaultValue: 'C',
+    required: true
+  },
+  {
+    key: 'memberSlackIdColumnLetter',
+    label: 'Slack ID列',
+    inputType: 'COLUMN',
+    defaultValue: 'B',
+    required: true
+  },
+  {
+    key: 'scheduledTime',
+    label: '定時通知時刻',
+    inputType: 'TIME',
+    defaultValue: '08:00',
+    required: true
+  },
+  {
+    key: 'notifyOnAdded',
+    label: NOTIFY_TYPES.ADDED,
+    inputType: 'TOGGLE',
+    defaultValue: 'OFF',
+    required: false
+  },
+  {
+    key: 'notifyOnDay5',
+    label: NOTIFY_TYPES.DAY_5,
+    inputType: 'TOGGLE',
+    defaultValue: 'OFF',
+    required: false
+  },
+  {
+    key: 'notifyOnDay3',
+    label: NOTIFY_TYPES.DAY_3,
+    inputType: 'TOGGLE',
+    defaultValue: 'ON',
+    required: false
+  },
+  {
+    key: 'notifyOnDay1',
+    label: NOTIFY_TYPES.DAY_1,
+    inputType: 'TOGGLE',
+    defaultValue: 'ON',
+    required: false
+  },
+  {
+    key: 'notifyOnSameDay',
+    label: NOTIFY_TYPES.SAME_DAY,
+    inputType: 'TOGGLE',
+    defaultValue: 'ON',
+    required: false
+  },
+  {
+    key: 'notifyOnOverdue',
+    label: NOTIFY_TYPES.OVERDUE,
+    inputType: 'TOGGLE',
+    defaultValue: 'ON',
+    required: false
+  }
+];
+
+const COLUMN_OPTIONS = buildColumnOptions_('AZ');
+const TIME_OPTIONS = buildTimeOptions_(15);
+const TOGGLE_OPTIONS = ['ON', 'OFF'];
+
 function initializeSettingsSheet() {
   const settingsSheet = ensureSettingsSheet_();
-  ensureStateSheet_();
   toast_('設定シートを初期化しました。');
   return settingsSheet;
 }
@@ -68,15 +206,14 @@ function validateSettingsInternal_() {
       settings: null
     };
   }
+
   const rawSettings = readRawSettings_(sheet);
   const settings = materializeSettings_(rawSettings);
   const errors = [];
 
   SETTINGS_DEFINITIONS.forEach(function(definition) {
-    if (!definition.required) return;
-    const rawValue = rawSettings[definition.key];
-    if (definition.inputType === 'TOGGLE') return;
-    if (normalizeText_(rawValue) === '') {
+    if (!definition.required || definition.inputType === 'TOGGLE') return;
+    if (normalizeText_(rawSettings[definition.key]) === '') {
       errors.push(definition.label + ' が未入力です。');
     }
   });
@@ -142,15 +279,14 @@ function ensureSettingsSheet_() {
   const previousLastRow = sheet.getLastRow();
   ensureSheetSize_(sheet, rows.length, startCol + SETTINGS_HEADERS.length - 1);
   sheet.getRange(1, startCol, rows.length, SETTINGS_HEADERS.length).setValues(rows);
-  if (sheet.getMaxRows() < rows.length) {
-    sheet.insertRowsAfter(sheet.getMaxRows(), rows.length - sheet.getMaxRows());
-  }
   sheet.getRange(1, startCol, rows.length, SETTINGS_HEADERS.length).clearDataValidations();
+
   if (previousLastRow > rows.length) {
     sheet.getRange(rows.length + 1, startCol, previousLastRow - rows.length, SETTINGS_HEADERS.length)
       .clearContent()
       .clearDataValidations();
   }
+
   if (existingStartCol !== startCol) {
     const leadingColumnsToClear = Math.max(0, startCol - existingStartCol);
     if (leadingColumnsToClear > 0) {
@@ -159,17 +295,9 @@ function ensureSettingsSheet_() {
         .clearDataValidations();
     }
   }
+
   applySettingsSheetFormatting_(sheet, rows.length, startCol);
   applySettingsSheetValidations_(sheet);
-  return sheet;
-}
-
-function ensureStateSheet_() {
-  const spreadsheet = getActiveSpreadsheet_();
-  let sheet = spreadsheet.getSheetByName(APP_CONFIG.STATE_SHEET_NAME);
-  if (!sheet) sheet = spreadsheet.insertSheet(APP_CONFIG.STATE_SHEET_NAME);
-  ensureSheetHeaders_(sheet, STATE_HEADERS);
-  if (!sheet.isSheetHidden()) sheet.hideSheet();
   return sheet;
 }
 
@@ -193,15 +321,16 @@ function applySettingsSheetFormatting_(sheet, rowCount, startCol) {
   sheet.getRange(1, startCol, 1, 2)
     .setFontWeight('bold')
     .setBackground('#e8f0fe');
-  sheet.getRange(2, startCol, rowCount - 1, 1).setFontWeight('bold');
-  sheet.getRange(2, startCol + 1, rowCount - 1, 1).setWrap(true);
+  if (rowCount > 1) {
+    sheet.getRange(2, startCol, rowCount - 1, 1).setFontWeight('bold');
+    sheet.getRange(2, startCol + 1, rowCount - 1, 1).setWrap(true);
+  }
 }
 
 function applySettingsSheetValidations_(sheet) {
   const startCol = APP_CONFIG.SETTINGS_START_COLUMN;
   SETTINGS_DEFINITIONS.forEach(function(definition, index) {
-    const row = index + 2;
-    const target = sheet.getRange(row, startCol + 1);
+    const target = sheet.getRange(index + 2, startCol + 1);
     let validation = null;
     if (definition.inputType === 'COLUMN') {
       validation = SpreadsheetApp.newDataValidation()
@@ -253,6 +382,7 @@ function materializeSettings_(rawSettings) {
     memberNameColumnLetter: normalizeText_(rawSettings.memberNameColumnLetter).toUpperCase(),
     memberSlackIdColumnLetter: normalizeText_(rawSettings.memberSlackIdColumnLetter).toUpperCase(),
     scheduledTime: scheduledTimeParts ? scheduledTimeParts.normalized : normalizeText_(rawSettings.scheduledTime),
+    scheduledTimeParts: scheduledTimeParts,
     memberNameColumn: columnLetterToNumber_(rawSettings.memberNameColumnLetter),
     memberSlackIdColumn: columnLetterToNumber_(rawSettings.memberSlackIdColumnLetter),
     taskStartColumn: APP_CONFIG.TASK_START_COLUMN,
@@ -261,7 +391,6 @@ function materializeSettings_(rawSettings) {
     deadlineRow: APP_CONFIG.DEADLINE_ROW,
     fileUrlRow: APP_CONFIG.FILE_URL_ROW,
     staffStartRow: APP_CONFIG.STAFF_START_ROW,
-    scheduledTimeParts: scheduledTimeParts,
     taskStaffNameColumn: APP_CONFIG.TASK_STAFF_NAME_COLUMN,
     notifyOnAdded: parseToggleValue_(rawSettings.notifyOnAdded),
     notifyOnDay5: parseToggleValue_(rawSettings.notifyOnDay5),
@@ -283,22 +412,12 @@ function detectSettingsStartColumn_(sheet) {
 }
 
 function removeLegacyDescriptionColumn_(sheet) {
-  const candidates = [3, 4];
-  candidates.forEach(function(column) {
+  [3, 4].forEach(function(column) {
     if (sheet.getLastColumn() < column) return;
     if (normalizeText_(sheet.getRange(1, column).getDisplayValue()) === '説明') {
       sheet.deleteColumn(column);
     }
   });
-}
-
-function ensureSheetSize_(sheet, requiredRows, requiredColumns) {
-  if (sheet.getMaxRows() < requiredRows) {
-    sheet.insertRowsAfter(sheet.getMaxRows(), requiredRows - sheet.getMaxRows());
-  }
-  if (sheet.getMaxColumns() < requiredColumns) {
-    sheet.insertColumnsAfter(sheet.getMaxColumns(), requiredColumns - sheet.getMaxColumns());
-  }
 }
 
 function normalizeSettingDisplayValue_(definition, value) {
@@ -313,4 +432,23 @@ function parseToggleValue_(value) {
   if (value === false) return false;
   const normalized = normalizeText_(value).toUpperCase();
   return normalized === 'ON' || normalized === 'TRUE';
+}
+
+function buildColumnOptions_(maxLetter) {
+  const max = columnLetterToNumber_(maxLetter);
+  const options = [];
+  for (let i = 1; i <= max; i++) options.push(numberToColumnLetter_(i));
+  return options;
+}
+
+function buildTimeOptions_(stepMinutes) {
+  const options = [];
+  for (let hour = 0; hour < 24; hour++) {
+    for (let minute = 0; minute < 60; minute += stepMinutes) {
+      options.push(
+        ('0' + hour).slice(-2) + ':' + ('0' + minute).slice(-2)
+      );
+    }
+  }
+  return options;
 }

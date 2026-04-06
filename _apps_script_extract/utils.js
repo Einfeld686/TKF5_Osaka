@@ -1,5 +1,46 @@
 function getActiveSpreadsheet_() {
-  return SpreadsheetApp.getActiveSpreadsheet();
+  const activeSpreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  if (activeSpreadsheet) {
+    rememberBoundSpreadsheetId_(activeSpreadsheet);
+    return activeSpreadsheet;
+  }
+
+  const properties = getScriptProperties_();
+  const spreadsheetId = properties && typeof properties.getProperty === 'function'
+    ? normalizeText_(properties.getProperty(APP_CONFIG.BOUND_SPREADSHEET_ID_PROPERTY_KEY))
+    : '';
+
+  if (spreadsheetId && typeof SpreadsheetApp.openById === 'function') {
+    return SpreadsheetApp.openById(spreadsheetId);
+  }
+
+  throw new Error('対象スプレッドシートを取得できません。シートを一度開いてから再実行してください。');
+}
+
+function rememberBoundSpreadsheetId_(spreadsheet) {
+  const spreadsheetId = getSpreadsheetId_(spreadsheet);
+  if (!spreadsheetId) return;
+  const properties = getScriptProperties_();
+  if (!properties || typeof properties.setProperty !== 'function') return;
+  properties.setProperty(APP_CONFIG.BOUND_SPREADSHEET_ID_PROPERTY_KEY, spreadsheetId);
+}
+
+function getSpreadsheetId_(spreadsheet) {
+  if (!spreadsheet) return '';
+  if (typeof spreadsheet.getId === 'function') {
+    return normalizeText_(spreadsheet.getId());
+  }
+  if (typeof spreadsheet.getUrl === 'function') {
+    return extractSpreadsheetId_(spreadsheet.getUrl());
+  }
+  return '';
+}
+
+function getScriptProperties_() {
+  if (PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+    return PropertiesService.getScriptProperties();
+  }
+  return PropertiesService.getDocumentProperties();
 }
 
 function normalizeText_(value) {
@@ -54,7 +95,7 @@ function isTaskSourceSheetName_(name) {
   return [
     APP_CONFIG.SETTINGS_SHEET_NAME,
     APP_CONFIG.TEMPLATE_SHEET_NAME,
-    APP_CONFIG.STATE_SHEET_NAME
+    APP_CONFIG.LEGACY_STATE_SHEET_NAME
   ].indexOf(normalized) === -1;
 }
 
@@ -64,16 +105,6 @@ function isValidDateObject_(value) {
 
 function formatYmd_(date) {
   return Utilities.formatDate(date, APP_CONFIG.TIMEZONE, 'yyyy-MM-dd');
-}
-
-function formatTimestamp_(date) {
-  return Utilities.formatDate(date, APP_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
-}
-
-function extractYmdFromTimestamp_(value) {
-  const text = normalizeText_(value);
-  const match = text.match(/^(\d{4}-\d{2}-\d{2})/);
-  return match ? match[1] : '';
 }
 
 function formatReadableDeadline_(date) {
@@ -126,49 +157,138 @@ function diffDaysBetweenYmd_(fromYmd, toYmd) {
   return Math.round((toDate.getTime() - fromDate.getTime()) / 86400000);
 }
 
-function buildStateKey_(sheetName, taskCol) {
-  return `${normalizeText_(sheetName)}|${Number(taskCol)}`;
+function buildTaskSlotKey_(sheetName, taskCol) {
+  return normalizeText_(sheetName) + '|' + Number(taskCol);
 }
 
-function buildSnapshotHash_(sheetName, taskCol, taskName, deadlineYmd, fileUrl) {
-  const raw = [
-    normalizeText_(sheetName),
-    String(Number(taskCol)),
+function buildTaskSignature_(taskName, deadlineYmd, fileUrl) {
+  return [
     normalizeText_(taskName),
     normalizeText_(deadlineYmd),
     normalizeText_(fileUrl)
   ].join('|');
-  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw);
+}
+
+function digestText_(text) {
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, normalizeText_(text));
   return digest.map(function(byte) {
     const normalized = (byte + 256) % 256;
     return ('0' + normalized.toString(16)).slice(-2);
   }).join('');
 }
 
-function estimateTextBytes_(text) {
-  const normalized = normalizeText_(text);
-  return encodeURIComponent(normalized).replace(/%[0-9A-F]{2}/gi, 'x').length;
+function buildKnownPropertyKey_(sheetName, taskCol) {
+  return APP_CONFIG.KNOWN_PREFIX + buildTaskSlotKey_(sheetName, taskCol);
 }
 
-function ensureSheetHeaders_(sheet, headers) {
-  const width = headers.length;
-  const existing = sheet.getLastColumn() >= width
-    ? sheet.getRange(1, 1, 1, width).getDisplayValues()[0]
-    : [];
-  const changed = headers.some(function(header, index) {
-    return normalizeText_(existing[index]) !== header;
-  });
-  if (changed) {
-    sheet.getRange(1, 1, 1, width).setValues([headers]);
+function buildSentPropertyKey_(task, notifyType, todayYmd) {
+  let key = APP_CONFIG.SENT_PREFIX +
+    normalizeText_(task.sheetName) + '|' +
+    Number(task.taskCol) + '|' +
+    task.signatureDigest + '|' +
+    notifyType;
+
+  if (notifyType === NOTIFY_TYPES.OVERDUE) {
+    key += '|' + todayYmd;
   }
+  return key;
 }
 
-function buildHeaderMap_(headers) {
-  const map = new Map();
-  headers.forEach(function(header, index) {
-    map.set(String(header), index);
+function isKnownPropertyKey_(key) {
+  return normalizeText_(key).indexOf(APP_CONFIG.KNOWN_PREFIX) === 0;
+}
+
+function isSentPropertyKey_(key) {
+  return normalizeText_(key).indexOf(APP_CONFIG.SENT_PREFIX) === 0;
+}
+
+function parseSlotKeyFromKnownPropertyKey_(key) {
+  return normalizeText_(key).slice(APP_CONFIG.KNOWN_PREFIX.length);
+}
+
+function parseSentPropertyKey_(key) {
+  const parts = normalizeText_(key).split('|');
+  if (parts.length < 5 || parts[0] !== 'sent') return null;
+  return {
+    slotKey: parts[1] + '|' + parts[2],
+    signatureDigest: parts[3]
+  };
+}
+
+function loadNotificationState_() {
+  const properties = getScriptProperties_();
+  const rawProperties = typeof properties.getProperties === 'function'
+    ? properties.getProperties()
+    : {};
+  const knownBySlot = new Map();
+  const sentKeys = new Set();
+
+  Object.keys(rawProperties).forEach(function(key) {
+    if (key === APP_CONFIG.KNOWN_INITIALIZED_PROPERTY_KEY) return;
+    if (isKnownPropertyKey_(key)) {
+      knownBySlot.set(parseSlotKeyFromKnownPropertyKey_(key), normalizeText_(rawProperties[key]));
+      return;
+    }
+    if (isSentPropertyKey_(key)) {
+      sentKeys.add(key);
+    }
   });
-  return map;
+
+  return {
+    properties: properties,
+    rawProperties: rawProperties,
+    initialized: normalizeText_(rawProperties[APP_CONFIG.KNOWN_INITIALIZED_PROPERTY_KEY]) === '1',
+    knownBySlot: knownBySlot,
+    sentKeys: sentKeys
+  };
+}
+
+function persistNotificationState_(state, tasks, sentKeys) {
+  const properties = state.properties || getScriptProperties_();
+  const rawProperties = state.rawProperties || {};
+  const currentTaskMap = new Map();
+  tasks.forEach(function(task) {
+    currentTaskMap.set(task.slotKey, task);
+  });
+
+  Object.keys(rawProperties).forEach(function(key) {
+    if (isKnownPropertyKey_(key)) {
+      const slotKey = parseSlotKeyFromKnownPropertyKey_(key);
+      if (!currentTaskMap.has(slotKey) && typeof properties.deleteProperty === 'function') {
+        properties.deleteProperty(key);
+      }
+      return;
+    }
+
+    if (isSentPropertyKey_(key)) {
+      const parsed = parseSentPropertyKey_(key);
+      if (!parsed) return;
+      const currentTask = currentTaskMap.get(parsed.slotKey);
+      if ((!currentTask || currentTask.signatureDigest !== parsed.signatureDigest) &&
+          typeof properties.deleteProperty === 'function') {
+        properties.deleteProperty(key);
+      }
+    }
+  });
+
+  currentTaskMap.forEach(function(task) {
+    properties.setProperty(buildKnownPropertyKey_(task.sheetName, task.taskCol), task.signature);
+  });
+
+  sentKeys.forEach(function(key) {
+    properties.setProperty(key, '1');
+  });
+
+  properties.setProperty(APP_CONFIG.KNOWN_INITIALIZED_PROPERTY_KEY, '1');
+}
+
+function ensureSheetSize_(sheet, requiredRows, requiredColumns) {
+  if (sheet.getMaxRows() < requiredRows) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), requiredRows - sheet.getMaxRows());
+  }
+  if (sheet.getMaxColumns() < requiredColumns) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), requiredColumns - sheet.getMaxColumns());
+  }
 }
 
 function showInfoAlert_(title, message) {
@@ -179,70 +299,18 @@ function toast_(message, title) {
   getActiveSpreadsheet_().toast(message, title || APP_CONFIG.MENU_NAME, 5);
 }
 
-function createPerformanceTracker_(label) {
-  const startedAt = Date.now();
-  return {
-    label: label,
-    startedAt: startedAt,
-    lastAt: startedAt
-  };
-}
-
-function logPerformanceStep_(tracker, step, meta) {
-  if (!tracker) return;
-  const now = Date.now();
-  const deltaMs = now - tracker.lastAt;
-  const totalMs = now - tracker.startedAt;
-  Logger.log(
-    '[perf] ' + tracker.label +
-    ' | ' + step +
-    ' | +' + deltaMs + 'ms' +
-    ' | total=' + totalMs + 'ms' +
-    formatPerformanceMeta_(meta)
-  );
-  tracker.lastAt = now;
-}
-
-function finishPerformanceTracker_(tracker, meta) {
-  if (!tracker) return 0;
-  const now = Date.now();
-  const totalMs = now - tracker.startedAt;
-  Logger.log(
-    '[perf] ' + tracker.label +
-    ' | finished' +
-    ' | total=' + totalMs + 'ms' +
-    formatPerformanceMeta_(meta)
-  );
-  tracker.lastAt = now;
-  return totalMs;
-}
-
-function formatPerformanceMeta_(meta) {
-  if (!meta) return '';
-  const parts = Object.keys(meta).filter(function(key) {
-    return meta[key] != null && meta[key] !== '';
-  }).map(function(key) {
-    return key + '=' + meta[key];
-  });
-  return parts.length ? ' | ' + parts.join(' ') : '';
-}
-
 function withDocumentLock_(label, callback) {
   if (typeof LockService === 'undefined' || !LockService || typeof LockService.getDocumentLock !== 'function') {
     return callback();
   }
 
   let lock = null;
-  const waitStartedAt = Date.now();
-  let acquiredAt = 0;
   try {
     lock = LockService.getDocumentLock();
     if (!lock || typeof lock.tryLock !== 'function' || !lock.tryLock(APP_CONFIG.LOCK_TIMEOUT_MS)) {
       Logger.log((label || '処理') + ' のロック取得に失敗しました。');
       return null;
     }
-    acquiredAt = Date.now();
-    Logger.log('[perf] ' + (label || '処理') + ' | lock-acquired | wait=' + (acquiredAt - waitStartedAt) + 'ms');
   } catch (error) {
     Logger.log((label || '処理') + ' のロック取得エラー: ' + error.message);
     return null;
@@ -254,8 +322,54 @@ function withDocumentLock_(label, callback) {
     try {
       if (lock && typeof lock.releaseLock === 'function') {
         lock.releaseLock();
-        Logger.log('[perf] ' + (label || '処理') + ' | lock-released | held=' + (Date.now() - acquiredAt) + 'ms');
       }
     } catch (_error) {}
   }
+}
+
+function loadMemberMap_(settings) {
+  const memberMap = new Map();
+  try {
+    const spreadsheet = SpreadsheetApp.openById(settings.memberSpreadsheetId);
+    const sheet = spreadsheet.getSheetByName(settings.memberSheetName);
+    if (!sheet) return memberMap;
+
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) return memberMap;
+
+    const rowCount = lastRow - 1;
+    const nameValues = sheet.getRange(2, settings.memberNameColumn, rowCount, 1).getDisplayValues();
+    const slackValues = sheet.getRange(2, settings.memberSlackIdColumn, rowCount, 1).getDisplayValues();
+
+    for (let index = 0; index < rowCount; index++) {
+      const normalizedName = normalizePersonName_(nameValues[index][0]);
+      const slackId = normalizeSlackId_(slackValues[index][0]);
+      if (!normalizedName || !slackId) continue;
+      memberMap.set(normalizedName, slackId);
+    }
+  } catch (error) {
+    Logger.log('名簿シートの読み込みに失敗しました: ' + error.message);
+  }
+
+  return memberMap;
+}
+
+function resolveMentionLabel_(name, memberMap) {
+  const slackId = memberMap.get(normalizePersonName_(name));
+  return slackId ? '<@' + slackId + '>' : name;
+}
+
+function sendSlackMessage_(webhookUrl, payload) {
+  const response = UrlFetchApp.fetch(webhookUrl, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  const statusCode = response.getResponseCode();
+  return {
+    ok: statusCode >= 200 && statusCode < 300,
+    statusCode: statusCode,
+    body: typeof response.getContentText === 'function' ? response.getContentText() : ''
+  };
 }
